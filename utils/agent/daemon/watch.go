@@ -1526,8 +1526,8 @@ func unattendedSuffix(spec WatchSpec, e watch.Event) string {
 			"each test mapped to the acceptance criterion it protects; known limitations and residual risk - facts, one line each.\n"
 	}
 	return s + "If you stop with work remaining, blocked, or unsure, leave a handoff for the next run before you end: " +
-		"`corgi agent handoff --ref " + e.Ref + " --done … --remaining … --decision … --uncertain … --next … --verify \"<the check you ran>\"` " +
-		"(one flag per item; short sentences; no secrets)."
+		"`corgi agent handoff --ref " + e.Ref + " --done … --remaining … --decision … --uncertain … --next … --verify \"<one command that re-runs your check, like corgi test --changed>\"` " +
+		"(one flag per item; short sentences; no secrets; leave --verify off when you checked by reading)."
 }
 
 // A VPN client that wants a browser sign-in cannot be driven when nobody is

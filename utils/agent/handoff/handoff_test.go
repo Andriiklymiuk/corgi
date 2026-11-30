@@ -57,6 +57,29 @@ func TestAPacketIsWrittenReadAndFoundByBranch(t *testing.T) {
 	}
 }
 
+func TestAPacketLeftOnMainIsNotHandedToEverySessionOnMain(t *testing.T) {
+	dir := t.TempDir()
+	p := sample()
+	p.Ref = "acme/api#633"
+	p.Where.Branch = "main"
+	if err := Write(dir, p); err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range []string{"main", "master", "HEAD"} {
+		if got, ok := ForBranch(dir, branch); ok {
+			t.Fatalf("a session on %s got %s's packet", branch, got.Ref)
+		}
+	}
+	p.Ref = "ABC-9"
+	p.Where.Branch = "spike/no-ticket"
+	if err := Write(dir, p); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := ForBranch(dir, "spike/no-ticket"); !ok || got.Ref != "ABC-9" {
+		t.Fatal("a feature branch still finds its packet by name")
+	}
+}
+
 func TestValidationRefusesSecretsPlaceholdersAndNoise(t *testing.T) {
 	p := sample()
 	p.Decisions = append(p.Decisions, "used LINEAR_API_KEY=lin_api_0123456789abcdef for the calls")

@@ -228,11 +228,23 @@ func ForBranch(composeDir, branch string) (Packet, bool) {
 	}
 	ref := RefFromBranch(branch)
 	for _, p := range List(composeDir) {
-		if p.Where.Branch == branch || (ref != "" && strings.EqualFold(p.Ref, ref)) {
+		if p.WrittenOn(branch) || (ref != "" && strings.EqualFold(p.Ref, ref)) {
 			return p, true
 		}
 	}
 	return Packet{}, false
+}
+
+func (p Packet) WrittenOn(branch string) bool {
+	return branch != "" && p.Where.Branch == branch && !isSharedBranch(branch)
+}
+
+func isSharedBranch(branch string) bool {
+	switch branch {
+	case "main", "master", "trunk", "develop", "HEAD":
+		return true
+	}
+	return false
 }
 
 var refInBranch = regexp.MustCompile(`\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b`)

@@ -167,6 +167,10 @@ func runAgentHandoff(cmd *cobra.Command, _ []string) {
 
 	if verify, _ := f.GetString("verify"); verify != "" {
 		code, _ := runShell(cwd, verify)
+		if code == exitNoSuchCommand {
+			exitWithError("agent_handoff", fmt.Errorf("--verify %q is not a command this shell can run (exit 127); pass one command the next run can re-run, like `corgi test --changed`, or leave --verify off when you checked by reading", verify), 2)
+			return
+		}
 		p.Verification = &handoff.Verification{Cmd: verify, Exit: code, At: where.Head, RanAt: time.Now()}
 	}
 	if err := handoff.Write(dir, p); err != nil {
@@ -245,6 +249,8 @@ func handoffCheckTrusted(dir string, p handoff.Packet) bool {
 	}
 	return handoff.TrustedCommand(p.Verification.Cmd, policyFor(agentDirOrEmpty(), dir).DoneWhen)
 }
+
+const exitNoSuchCommand = 127
 
 func runShell(dir, command string) (int, error) {
 	c := exec.Command("sh", "-c", command)

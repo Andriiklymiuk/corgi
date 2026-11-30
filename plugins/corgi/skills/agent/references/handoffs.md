@@ -15,7 +15,9 @@ corgi agent handoff --ref ABC-123 --blocked "no GITLAB_TOKEN for the web repo"
 ```
 
 The ref defaults to the ticket key in the branch name. A packet with a
-secret or a TODO is refused. The next run - unattended, or a new session on
+secret or a TODO is refused. `--verify` takes one command the next run can
+re-run; a sentence about what you read exits 127 and the packet is refused.
+Leave `--verify` off when you checked by reading. The next run - unattended, or a new session on
 the branch (the SessionStart context says "handoff for ABC-123: read … first") -
 re-runs the packet's check at the current head before trusting its done
 list, but only when that check is one of the workspace's `doneWhen` lines

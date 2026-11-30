@@ -410,7 +410,7 @@ func handoffForBranch(dir, branch string) (handoff.Packet, bool) {
 	}
 	for _, ws := range registry.Workspaces {
 		for _, p := range handoff.List(ws.AbsPath) {
-			if p.Where.Branch == branch {
+			if p.WrittenOn(branch) {
 				return p, true
 			}
 		}

@@ -128,6 +128,19 @@ func TestAHandoffIsWrittenShownListedAndRemoved(t *testing.T) {
 	}
 }
 
+func TestAHandoffWhoseVerifyIsASentenceIsRefused(t *testing.T) {
+	_, ws := watchFixture(t, nil)
+	newRepo(t, ws)
+	inWorkspace(t, ws)
+	out, code := cli(t, "agent", "handoff", "--ref", "ABC-9", "--remaining", "owner picks an option", "--verify", "gh api threads read; reply posted")
+	if code == 0 {
+		t.Fatalf("a sentence in --verify must be refused: %d %s", code, out)
+	}
+	if out, code := cli(t, "agent", "handoff", "show", "ABC-9"); code == 0 {
+		t.Fatalf("nothing is written: %s", out)
+	}
+}
+
 func TestBotsAreAddedShownListedAndRemoved(t *testing.T) {
 	_, ws := watchFixture(t, nil)
 	inWorkspace(t, ws)
