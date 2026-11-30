@@ -458,6 +458,8 @@ func TestIdleDaemonBacksOffUntilASessionArrives(t *testing.T) {
 	_, _ = command.Write(d.Dir, command.Command{Action: command.ActionResize, Size: 8})
 	d.Nudge()
 	waitFor(t, func() bool { return readBoard(t, d).Size == 8 })
+	waitFor(t, func() bool { return len(d.nudge) == 0 })
+	time.Sleep(50 * time.Millisecond)
 
 	_, _ = command.Write(d.Dir, command.Command{Action: command.ActionResize, Size: 5})
 	time.Sleep(100 * time.Millisecond)
