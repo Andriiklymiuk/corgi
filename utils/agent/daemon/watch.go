@@ -487,11 +487,16 @@ func (d *Daemon) sinkEvent(ctx context.Context, spec WatchSpec, e watch.Event) {
 	note, taken := d.fixNote(ctx, spec, e)
 	body += note
 	d.startBots(ctx, spec, e)
-	if d.handOverEvent(ctx, spec, e) {
+	handed := d.handOverEvent(ctx, spec, e)
+	if handed {
 		body += " (handed to the session on it)"
 	}
 	if e.Self && e.Kind == watch.KindIssueNew {
 		utils.Infof("agent: (mine) %s\n", body)
+		return
+	}
+	if taken && isFeedback(e.Kind) && !handed {
+		utils.Infof("agent: watch %s: %s waits for the comments to settle\n", spec.Workspace, e.Ref)
 		return
 	}
 	if taken && isChannelReview(spec, e) {
@@ -510,7 +515,7 @@ func (d *Daemon) fixNote(ctx context.Context, spec WatchSpec, e watch.Event) (no
 	}
 	if isFeedback(e.Kind) {
 		d.settleFix(ctx, spec, e)
-		return " (fix starts once the comments settle)", true
+		return "", true
 	}
 	said := d.startFix(ctx, spec, e)
 	if said == "" {
@@ -1025,9 +1030,11 @@ func (d *Daemon) settleFix(ctx context.Context, spec WatchSpec, e watch.Event) {
 		}
 		leader := batch[0]
 		leader.Riders = append([]watch.Event(nil), batch[1:]...)
-		if note := d.startFix(ctx, spec, leader); note != "" {
+		note := d.startFix(ctx, spec, leader)
+		if note != "" {
 			utils.Infof("agent: watch %s: %s: %s\n", spec.Workspace, strings.Join(leader.Refs(), " + "), note)
 		}
+		d.ringOrHold(spec, leader, settledFeedbackLine(batch, note))
 	})
 }
 
@@ -1249,7 +1256,7 @@ func watchBody(e watch.Event) string {
 	case watch.KindIssueComment:
 		return commentLine(e)
 	case watch.KindPRReview:
-		return fmt.Sprintf("%s reviewed %s: %s", firstNonEmpty(e.Author, "someone"), e.Ref, firstNonEmpty(e.Body, e.State))
+		return fmt.Sprintf("%s reviewed %s: %s", firstNonEmpty(e.Author, "someone"), e.Ref, firstNonEmpty(plainExcerpt(e.Body, commentExcerptRunes), e.State))
 	case watch.KindCIFailed:
 		return fmt.Sprintf("red build in %s - %s", e.Ref, e.Title)
 	case watch.KindReviewRequested:
@@ -1268,10 +1275,47 @@ func watchBody(e watch.Event) string {
 
 func commentLine(e watch.Event) string {
 	who := firstNonEmpty(e.Author, "someone")
-	if strings.TrimSpace(e.Body) == "" {
+	excerpt := plainExcerpt(e.Body, commentExcerptRunes)
+	if excerpt == "" {
 		return fmt.Sprintf("%s commented on %s - %s", who, e.Ref, e.Title)
 	}
-	return fmt.Sprintf("%s commented on %s: %s", who, e.Ref, e.Body)
+	return fmt.Sprintf("%s commented on %s: %s", who, e.Ref, excerpt)
+}
+
+func settledFeedbackLine(batch []watch.Event, note string) string {
+	var authors, refs []string
+	for _, e := range batch {
+		authors = append(authors, firstNonEmpty(e.Author, "someone"))
+		refs = append(refs, e.Ref)
+	}
+	verb := "reviewed"
+	if batch[0].Kind == watch.KindIssueComment {
+		verb = "commented on"
+	}
+	outcome := "fixing it now"
+	if note != "" {
+		outcome = "not fixing yet: " + note
+	}
+	return fmt.Sprintf("%s %s %s - %s",
+		strings.Join(uniqueStrings(authors), ", "), verb, strings.Join(uniqueStrings(refs), " + "), outcome)
+}
+
+const commentExcerptRunes = 160
+
+var markdownMarks = regexp.MustCompile("(?m)^\\s{0,3}(#{1,6}\\s+|[-*+]\\s+|>\\s?|\\d+[.)]\\s+)|\\*\\*|__|`+|~~")
+
+func plainExcerpt(body string, limit int) string {
+	text := strings.Join(strings.Fields(markdownMarks.ReplaceAllString(body, "")), " ")
+	text = strings.TrimSpace(strings.Trim(text, "*_"))
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	cut := string(runes[:limit])
+	if i := strings.LastIndex(cut, " "); i > limit/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:-*_") + "…"
 }
 
 func firstNonEmpty(a, b string) string {

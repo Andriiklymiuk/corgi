@@ -1634,6 +1634,11 @@ Worth knowing, because these look like the watch being broken:
 - review feedback on **several pull requests of one story** (the ticket key
   in their titles) settles into **one run** over the set - `/corgi:review
   ABC-123` addresses them together, one checkout per repo, one pass.
+- a review the watch fixes rings **twice per story, not once per comment**:
+  one line when the comments settle (`Sam reviewed acme/api#12 + acme/web#9 -
+  fixing it now`, or `- not fixing yet: <why>`), then the `fixed ...` line.
+  A comment the watch only reports keeps its own line, as plain text cut at
+  160 characters, never raw Markdown.
 
 Every unattended run also reviews its own diff before it reports, and stamps
 the pull request with the workspace, the kind and the ticket it came from.
