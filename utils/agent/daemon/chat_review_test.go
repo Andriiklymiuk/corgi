@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -68,5 +69,36 @@ func TestMyOwnReviewPostIsRememberedByItsPullRequests(t *testing.T) {
 	}
 	if theirs := watch.ChannelPostsNaming(d.Dir, "acme", []string{"acme/api#7"}); len(theirs) != 0 {
 		t.Fatalf("a colleague's post is not mine to answer Fixed in: %+v", theirs)
+	}
+}
+
+func TestAReviewPostTheAgentTakesRingsNothing(t *testing.T) {
+	d := testDaemon(t)
+	d.watchState = watch.LoadState(d.Dir)
+	notes := make(chan string, 8)
+	d.Notify = func(_, body string) { notes <- body }
+	spec := channelReviewSpec()
+	spec.Dir, spec.FixKinds, spec.ReviewDelay = t.TempDir(), []string{"review.requested"}, time.Hour
+	post := channelPost("https://github.com/acme/api/pull/5")
+	post.At = time.Now()
+
+	d.sinkEvent(context.Background(), spec, post)
+	if queued := d.watchState.Fixes.DeferredEvents(); len(queued) != 1 {
+		t.Fatalf("the review waits for its hour: %+v", queued)
+	}
+	d.fixDone(context.Background(), fixRun{spec: spec, e: post, out: "Approved https://github.com/acme/api/pull/5\n"})
+
+	foreign := channelPost("https://github.com/other/repo/pull/5")
+	foreign.Key, foreign.Ref = "slack:C0RE:1726000500.000100", "slack-1726000500"
+	d.sinkEvent(context.Background(), spec, foreign)
+
+	got := collectNotes(t, notes, "no run")
+	select {
+	case b := <-notes:
+		got[b] = true
+	case <-time.After(300 * time.Millisecond):
+	}
+	if len(got) != 1 {
+		t.Fatalf("only the post the agent cannot take rings, got %v", got)
 	}
 }

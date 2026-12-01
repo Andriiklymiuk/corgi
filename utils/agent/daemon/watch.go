@@ -484,7 +484,8 @@ func (d *Daemon) sinkEvent(ctx context.Context, spec WatchSpec, e watch.Event) {
 			return
 		}
 	}
-	body += d.fixNote(ctx, spec, e)
+	note, taken := d.fixNote(ctx, spec, e)
+	body += note
 	d.startBots(ctx, spec, e)
 	if d.handOverEvent(ctx, spec, e) {
 		body += " (handed to the session on it)"
@@ -493,24 +494,29 @@ func (d *Daemon) sinkEvent(ctx context.Context, spec WatchSpec, e watch.Event) {
 		utils.Infof("agent: (mine) %s\n", body)
 		return
 	}
+	if taken && isChannelReview(spec, e) {
+		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
+		return
+	}
 	d.ringOrHold(spec, e, body)
 }
 
-func (d *Daemon) fixNote(ctx context.Context, spec WatchSpec, e watch.Event) string {
+func (d *Daemon) fixNote(ctx context.Context, spec WatchSpec, e watch.Event) (note string, taken bool) {
 	if !spec.FixesKind(e.Kind) {
-		return ""
+		return "", false
 	}
 	if why := chatRunRefusal(spec, e); why != "" {
-		return " (no run: " + why + ")"
+		return " (no run: " + why + ")", false
 	}
 	if isFeedback(e.Kind) {
 		d.settleFix(ctx, spec, e)
-		return " (fix starts once the comments settle)"
+		return " (fix starts once the comments settle)", true
 	}
-	if note := d.startFix(ctx, spec, e); note != "" {
-		return " (" + note + ")"
+	said := d.startFix(ctx, spec, e)
+	if said == "" {
+		return "", true
 	}
-	return ""
+	return " (" + said + ")", !strings.HasPrefix(said, notStartedPrefix)
 }
 
 func (d *Daemon) ringOrHold(spec WatchSpec, e watch.Event, body string) {
@@ -1943,6 +1949,10 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 		d.sayFixDone(ctx, run, links, note)
 	}
 	d.sayFixedInReviewThreads(ctx, spec, e)
+	if isChannelReview(spec, e) {
+		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
+		return
+	}
 	if e.Kind == watch.KindRoutine {
 		// The report is the routine's one notification; a run that opened
 		// pull requests names them there rather than as "fixed routine/x".
