@@ -202,3 +202,27 @@ func TestAnOpenLidLeavesALitScreenAlone(t *testing.T) {
 		t.Fatalf("moved to %v", *level)
 	}
 }
+
+func TestAScreenAlreadyDarkAtCloseOpensAtTheLastLitLevel(t *testing.T) {
+	level := fakeBrightness(t, 0.6)
+	d := testDaemon(t)
+	d.rememberLitBrightness()
+	*level = 0
+	d.lidChanged(true)
+	d.lidChanged(false)
+	if *level != 0.6 {
+		t.Fatalf("opened at %v, the screen was last lit at 0.6", *level)
+	}
+}
+
+func TestALidOpenedAgainBeforeTheDimIsLeftLit(t *testing.T) {
+	level := fakeBrightness(t, 0.6)
+	oldClamshell := readClamshell
+	t.Cleanup(func() { readClamshell = oldClamshell })
+	readClamshell = func() (bool, bool) { return false, true }
+	d := testDaemon(t)
+	d.lidChanged(true)
+	if *level != 0.6 {
+		t.Fatalf("dimmed to %v under a lid that is open again", *level)
+	}
+}

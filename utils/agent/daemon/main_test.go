@@ -11,6 +11,7 @@ func TestMain(m *testing.M) {
 	readBattery = func() (int, bool, float64, bool) { return -1, true, 0, false }
 	readThermal = func() (int, bool) { return 0, false }
 	readClamshell = func() (bool, bool) { return false, false }
+	lidMoves = func() <-chan struct{} { return nil }
 	readOnline = func() bool { return true }
 	readWifiInterface = func() string { return "" }
 	hasExternalDisplay = func() bool { return false }

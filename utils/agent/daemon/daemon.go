@@ -177,6 +177,7 @@ type Daemon struct {
 	lidClosed      atomic.Bool
 	lidMuted       atomic.Bool
 	lidBrightness  atomic.Int64
+	lidLastLit     atomic.Int64
 	heldPushMu     sync.Mutex
 	heldPushes     []push.Message
 	spent          map[string]spendMark

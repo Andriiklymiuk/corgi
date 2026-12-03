@@ -43,12 +43,15 @@ func runBrightnessScript(body string) (string, error) {
 const fullBrightness = 1.0
 const darkBelow = 0.01
 
-func brightnessOnOpen(remembered, now float64, nowKnown bool) (level float64, change bool) {
+func brightnessOnOpen(remembered, lastLit, now float64, nowKnown bool) (level float64, change bool) {
 	if remembered >= darkBelow {
 		return remembered, true
 	}
-	if nowKnown && now < darkBelow {
-		return fullBrightness, true
+	if !nowKnown || now >= darkBelow {
+		return 0, false
 	}
-	return 0, false
+	if lastLit >= darkBelow {
+		return lastLit, true
+	}
+	return fullBrightness, true
 }

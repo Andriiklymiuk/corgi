@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"andriiklymiuk/corgi/utils"
@@ -21,6 +22,7 @@ import (
 
 const (
 	guardTick       = 5 * time.Second
+	lidRecheckEvery = time.Minute
 	guardSleptAfter = 90 * time.Second
 	guardRepeatGap  = 10 * time.Minute
 )
@@ -61,30 +63,71 @@ func (d *Daemon) watchLid(ctx context.Context) {
 		lidClosedNow.Store(closed)
 		d.setLid(closed)
 	}
+	if !g.closed {
+		d.rememberLitBrightness()
+	}
+	step := func(now time.Time, closed, known bool) {
+		was := g.closed
+		slept := now.Sub(g.last) >= guardSleptAfter
+		if body := g.observe(now, closed, known); body != "" {
+			d.ringLid(body)
+		}
+		if slept {
+			d.rearmAfterSleep()
+		}
+		if known && closed != was {
+			d.lidClosed.Store(closed)
+			lidClosedNow.Store(closed)
+			d.setLid(closed)
+			d.lidChanged(closed)
+		}
+	}
+	moved := lidMoves()
+	if moved != nil {
+		utils.Info("agent: lid: macOS says when the lid moves - after the first move nothing asks every few seconds")
+	}
 	t := time.NewTicker(guardTick)
 	defer t.Stop()
+	asked := time.Now()
+	eventsProven := false
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-t.C:
+		case <-moved:
+			eventsProven = true
 			closed, known := readClamshell()
-			was := g.closed
-			slept := now.Sub(g.last) >= guardSleptAfter
-			if body := g.observe(now, closed, known); body != "" {
-				d.ringLid(body)
+			asked = time.Now()
+			step(asked, closed, known)
+		case now := <-t.C:
+			closed, known := g.closed, true
+			if !eventsProven || now.Sub(g.last) >= guardSleptAfter || now.Sub(asked) >= lidRecheckEvery {
+				closed, known = readClamshell()
+				asked = now
 			}
-			if slept {
-				d.rearmAfterSleep()
-			}
-			if known && closed != was {
-				d.lidClosed.Store(closed)
-				lidClosedNow.Store(closed)
-				d.setLid(closed)
-				d.lidChanged(closed)
-			}
+			step(now, closed, known)
 		}
 	}
+}
+
+var lidMoved = make(chan struct{}, 1)
+var lidListener sync.Once
+var lidListening bool
+
+// lidMoves is nil when macOS gives no lid events and the watcher has to ask.
+var lidMoves = func() <-chan struct{} {
+	lidListener.Do(func() {
+		lidListening = listenForLidEvents(func() {
+			select {
+			case lidMoved <- struct{}{}:
+			default:
+			}
+		})
+	})
+	if !lidListening {
+		return nil
+	}
+	return lidMoved
 }
 
 func (d *Daemon) lidIsClosed() bool { return d.lidClosed.Load() }
@@ -223,6 +266,7 @@ func (d *Daemon) lidChanged(closed bool) {
 		return
 	}
 	if closed {
+		d.dimForClosedLid()
 		if d.Awake != nil && d.keepAwakeNow() && !d.Awake.Display() {
 			_ = d.Awake.SetDisplay(true)
 			utils.Info("agent: lid: closed - the display is held awake, or macOS pauses the agents once it goes dark")
@@ -231,23 +275,38 @@ func (d *Daemon) lidChanged(closed bool) {
 			setMuted(true)
 			d.lidMuted.Store(true)
 		}
-		if level, known := readBrightness(); known && level >= darkBelow {
-			d.lidBrightness.Store(int64(level * 1000))
-			setBrightness(0)
-		}
 		return
 	}
 	if d.lidMuted.Swap(false) {
 		setMuted(false)
 	}
 	now, known := readBrightness()
-	if level, change := brightnessOnOpen(float64(d.lidBrightness.Swap(0))/1000, now, known); change {
+	if level, change := brightnessOnOpen(float64(d.lidBrightness.Swap(0))/1000, float64(d.lidLastLit.Load())/1000, now, known); change {
 		setBrightness(level)
 	}
 	if d.Awake != nil && d.AwakePolicy != nil {
 		_, display := d.AwakePolicy()
 		_ = d.Awake.SetDisplay(display)
 	}
+}
+
+func (d *Daemon) rememberLitBrightness() {
+	if level, known := readBrightness(); known && level >= darkBelow {
+		d.lidLastLit.Store(int64(level * 1000))
+	}
+}
+
+func (d *Daemon) dimForClosedLid() {
+	level, known := readBrightness()
+	if !known || level < darkBelow {
+		return
+	}
+	d.lidLastLit.Store(int64(level * 1000))
+	if closed, sure := readClamshell(); sure && !closed {
+		return
+	}
+	d.lidBrightness.Store(int64(level * 1000))
+	setBrightness(0)
 }
 
 func (d *Daemon) keepAwakeNow() bool {
