@@ -146,3 +146,20 @@ func TestTheLaptopLineSaysOnlyWhatIsKnown(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayAloneIsSavedWithoutOnOrOff(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", "")
+	dir, err := agentDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := agentAwakeCmd.Flags().Set("display", "on"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agentAwakeCmd.Flags().Set("display", "") })
+	runAgentAwake(agentAwakeCmd, nil)
+	if _, display := awakePolicy(dir)(); !display {
+		t.Fatal("--display on with no on/off printed the state and saved nothing")
+	}
+}

@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var APP_VERSION = "2.73.9"
+var APP_VERSION = "2.73.10"
 
 var rootCmd = &cobra.Command{
 	Use:   "corgi",

@@ -64,10 +64,6 @@ func runAgentAwake(cmd *cobra.Command, args []string) {
 		utils.Infof("✓ awake until %s - the daemon picks it up within a minute\n", at.Format("Mon 15:04"))
 		return
 	}
-	if len(args) == 0 {
-		printAwakeState(path)
-		return
-	}
 	if display, _ := cmd.Flags().GetString("display"); display != "" {
 		on, err := parseOnOff(display)
 		if err != nil {
@@ -81,6 +77,13 @@ func runAgentAwake(cmd *cobra.Command, args []string) {
 		} else {
 			utils.Infof("✓ keepDisplay: false in %s - the display may sleep and lock\n", path)
 		}
+		if len(args) == 0 {
+			utils.Info("the daemon picks it up within a minute")
+			return
+		}
+	}
+	if len(args) == 0 {
+		printAwakeState(path)
 		return
 	}
 	on, err := parseOnOff(args[0])
