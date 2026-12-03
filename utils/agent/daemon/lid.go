@@ -231,10 +231,18 @@ func (d *Daemon) lidChanged(closed bool) {
 			setMuted(true)
 			d.lidMuted.Store(true)
 		}
+		if level, known := readBrightness(); known && level >= darkBelow {
+			d.lidBrightness.Store(int64(level * 1000))
+			setBrightness(0)
+		}
 		return
 	}
 	if d.lidMuted.Swap(false) {
 		setMuted(false)
+	}
+	now, known := readBrightness()
+	if level, change := brightnessOnOpen(float64(d.lidBrightness.Swap(0))/1000, now, known); change {
+		setBrightness(level)
 	}
 	if d.Awake != nil && d.AwakePolicy != nil {
 		_, display := d.AwakePolicy()

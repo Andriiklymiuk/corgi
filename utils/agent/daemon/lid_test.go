@@ -158,3 +158,47 @@ func TestExternalDisplayIn(t *testing.T) {
 		t.Fatal("a monitor")
 	}
 }
+
+func fakeBrightness(t *testing.T, level float64) *float64 {
+	oldExt, oldRead, oldSet, oldReadMuted, oldSetMuted := hasExternalDisplay, readBrightness, setBrightness, readMuted, setMuted
+	t.Cleanup(func() {
+		hasExternalDisplay, readBrightness, setBrightness, readMuted, setMuted = oldExt, oldRead, oldSet, oldReadMuted, oldSetMuted
+	})
+	hasExternalDisplay = func() bool { return false }
+	readMuted = func() bool { return true }
+	setMuted = func(bool) {}
+	readBrightness = func() (float64, bool) { return level, true }
+	setBrightness = func(to float64) { level = to }
+	return &level
+}
+
+func TestAClosedLidGoesDarkAndAnOpenOneComesBackAsBright(t *testing.T) {
+	level := fakeBrightness(t, 0.6)
+	d := testDaemon(t)
+	d.lidChanged(true)
+	if *level != 0 {
+		t.Fatalf("closed at %v", *level)
+	}
+	d.lidChanged(false)
+	if *level != 0.6 {
+		t.Fatalf("opened at %v, was 0.6", *level)
+	}
+}
+
+func TestADarkScreenNobodyRemembersOpensAtFull(t *testing.T) {
+	level := fakeBrightness(t, 0)
+	d := testDaemon(t)
+	d.lidChanged(false)
+	if *level != 1 {
+		t.Fatalf("a daemon restarted under a closed lid left the screen at %v", *level)
+	}
+}
+
+func TestAnOpenLidLeavesALitScreenAlone(t *testing.T) {
+	level := fakeBrightness(t, 0.3)
+	d := testDaemon(t)
+	d.lidChanged(false)
+	if *level != 0.3 {
+		t.Fatalf("moved to %v", *level)
+	}
+}

@@ -176,6 +176,7 @@ type Daemon struct {
 	laptop         Laptop
 	lidClosed      atomic.Bool
 	lidMuted       atomic.Bool
+	lidBrightness  atomic.Int64
 	heldPushMu     sync.Mutex
 	heldPushes     []push.Message
 	spent          map[string]spendMark
