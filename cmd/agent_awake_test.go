@@ -163,3 +163,20 @@ func TestDisplayAloneIsSavedWithoutOnOrOff(t *testing.T) {
 		t.Fatal("--display on with no on/off printed the state and saved nothing")
 	}
 }
+
+func TestAlwaysTurnsOnAwakeAndDisplayAndReportsTheLid(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", "")
+	dir, err := agentDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := stayAwakeOnLidClose
+	t.Cleanup(func() { stayAwakeOnLidClose = old })
+	asked := false
+	stayAwakeOnLidClose = func() string { asked = true; return "lid" }
+	runAgentAwake(agentAwakeCmd, []string{"always"})
+	if hold, display := awakePolicy(dir)(); !hold || !display || !asked {
+		t.Fatalf("hold=%v display=%v lid asked=%v", hold, display, asked)
+	}
+}

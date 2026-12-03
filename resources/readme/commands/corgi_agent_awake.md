@@ -9,6 +9,7 @@ Keep this machine awake for as long as the agent daemon runs
 Without this, corgi holds the machine awake only while a session runs. Between
 sessions the laptop sleeps, and a phone tap reaches nothing.
 
+  corgi agent awake always all of it in one go: on, --display on, and no sleep when the lid closes
   corgi agent awake on     hold the wake lock for the daemon's whole life
   corgi agent awake --for 6h       hold it until then, whatever on/off says
   corgi agent awake --display on   keep the display lit too while the lid is open
@@ -24,7 +25,7 @@ machine unless sudo pmset -a disablesleep 1, or the sudoers rule from
 corgi agent away, which lets corgi set it while the daemon runs.
 
 ```
-corgi agent awake [on|off] [flags]
+corgi agent awake [on|off|always] [flags]
 ```
 
 ### Options

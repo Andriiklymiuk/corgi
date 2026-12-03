@@ -19,11 +19,12 @@ import (
 )
 
 var agentAwakeCmd = &cobra.Command{
-	Use:   "awake [on|off]",
+	Use:   "awake [on|off|always]",
 	Short: "Keep this machine awake for as long as the agent daemon runs",
 	Long: `Without this, corgi holds the machine awake only while a session runs. Between
 sessions the laptop sleeps, and a phone tap reaches nothing.
 
+  corgi agent awake always all of it in one go: on, --display on, and no sleep when the lid closes
   corgi agent awake on     hold the wake lock for the daemon's whole life
   corgi agent awake --for 6h       hold it until then, whatever on/off says
   corgi agent awake --display on   keep the display lit too while the lid is open
@@ -87,6 +88,18 @@ func runAgentAwake(cmd *cobra.Command, args []string) {
 		printAwakeState(path)
 		return
 	}
+	if strings.EqualFold(strings.TrimSpace(args[0]), "always") {
+		if err := writeStayAwake(path, true); err != nil {
+			exitWithError("agent_awake", err, 1)
+		}
+		if err := writeUserConfigLine(path, keepDisplayLine, "keepDisplay: true"); err != nil {
+			exitWithError("agent_awake", err, 1)
+		}
+		utils.Infof("✓ stayAwake: true and keepDisplay: true in %s\n", path)
+		utils.Info("this machine stays awake and the screen stays lit, so it never locks - the daemon picks it up within a minute")
+		utils.Info(stayAwakeOnLidClose())
+		return
+	}
 	on, err := parseOnOff(args[0])
 	if err != nil {
 		exitWithError(utils.ErrUsage, err, 2)
@@ -136,6 +149,30 @@ func printAwakeState(path string) {
 	for _, c := range strayCaffeinates(os.Getpid()) {
 		utils.Infof("⚠ %s - the daemon already holds the machine and the display; this one can stop\n", c)
 	}
+}
+
+const disableSleepCommand = "sudo pmset -a disablesleep 1"
+
+var stayAwakeOnLidClose = func() string {
+	if runtime.GOOS != "darwin" {
+		return "lid: nothing to set on this system"
+	}
+	if supervisor.SleepDisabled() {
+		return "✓ lid: closing it no longer sleeps the Mac (SleepDisabled is on)"
+	}
+	if supervisor.PmsetAllowed() {
+		return "✓ lid: the daemon turns sleep off while it runs (sudoers rule)"
+	}
+	if !utils.IsTTY() {
+		return "lid: closing it still sleeps the Mac - run " + disableSleepCommand
+	}
+	utils.Info("lid: closing it still sleeps the Mac. Running " + disableSleepCommand + " - macOS asks for your password")
+	sudo := exec.Command("sudo", "pmset", "-a", "disablesleep", "1")
+	sudo.Stdin, sudo.Stdout, sudo.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := sudo.Run(); err != nil {
+		return "lid: not set - run " + disableSleepCommand + " yourself"
+	}
+	return "✓ lid: closing it no longer sleeps the Mac. Undo with sudo pmset -a disablesleep 0"
 }
 
 // A caffeinate of the person's own in a terminal, beside the daemon's.

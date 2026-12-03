@@ -1898,6 +1898,7 @@ reaches nothing. That is the gap people paper over with a `caffeinate` left
 running in a terminal all day.
 
 ```bash
+corgi agent awake always        # all three in one go: on, --display on, no sleep on lid close
 corgi agent awake on            # hold the lock for the daemon's whole life
 corgi agent awake --for 6h      # hold it until then, on or off
 corgi agent awake --display on  # keep the screen lit while the lid is open

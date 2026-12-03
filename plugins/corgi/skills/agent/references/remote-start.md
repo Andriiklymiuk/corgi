@@ -193,6 +193,7 @@ defaults:
 `off` never blocks sleep (a long build can be cut); `idle` keeps working
 sessions awake but sleeps between turns.
 
+One command sets all of it: `corgi agent awake always`.
 For a laptop that leaves with its lid closed: `corgi agent awake on` (or
 `--for 6h`) is read live and, with the lid closed, holds the display awake
 too (macOS pauses apps once the display counts as asleep); `--display on`
