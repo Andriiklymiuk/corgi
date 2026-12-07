@@ -205,8 +205,19 @@ func (d *Daemon) routineReport(spec WatchSpec, e watch.Event, out string, failed
 	if len(links) > 0 {
 		body = watch.PullLines(body, links)
 	}
-	body += d.filedLines(spec, e, out)
+	filed := d.filedLines(spec, e, out)
+	if failed == nil && len(links) == 0 && filed == "" && upkeepRoutine(spec, e) {
+		return
+	}
+	body += filed
 	go d.ring(attention{title: notifyTitlePrefix + spec.Workspace, body: body, workspace: spec.Workspace, link: firstNonEmpty(report.URL, opens), run: e.Key})
+}
+
+// upkeepRoutine is a routine that works for the next session, not for the
+// person: its report is a push only when it filed a task or failed.
+func upkeepRoutine(spec WatchSpec, e watch.Event) bool {
+	k, ok := watch.CatalogKind(firstNonEmpty(routineFor(spec, e).Kind, e.Title))
+	return ok && k.Upkeep
 }
 
 const maxFiledLines = 5

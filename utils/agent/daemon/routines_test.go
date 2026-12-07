@@ -266,6 +266,21 @@ func TestARoutineReportOpensItsRunNotAnEmptyChat(t *testing.T) {
 	if m.Body != "retro: 20 runs, 1 task filed\nTASK-2 a build nobody asked for" {
 		t.Fatalf("the post names what was filed, and only that: %q", m.Body)
 	}
+	d.routineReport(spec, e, "Outcome: nothing\nretro: 0 runs. I filed nothing.", nil, "/tmp/runs/routine_corgi_retro.log")
+	lessons, _ := RoutineEvent("corgi", config.Routine{Name: "lessons", Kind: "lessons"}, began)
+	d.routineReport(spec, lessons, "I read 23 reviews and added 8 rules.", nil, "")
+	select {
+	case m := <-pushed:
+		t.Fatalf("upkeep with nothing filed stays in the inbox, no push: %q", m.Body)
+	case <-time.After(150 * time.Millisecond):
+	}
+	kept := false
+	for _, row := range watch.RecentEvents(d.Dir, 20) {
+		kept = kept || strings.Contains(row.Title, "lessons - I read 23 reviews")
+	}
+	if !kept {
+		t.Fatal("the quiet report is still an inbox row")
+	}
 	d.routineReport(spec, e, "", errors.New("exit 1"), "/tmp/runs/routine_corgi_retro.log")
 	if m := <-pushed; strings.Contains(m.Body, "/tmp/") || m.Data["url"] == "" {
 		t.Fatalf("a link to the run, not a path on the Mac: %q %v", m.Body, m.Data)

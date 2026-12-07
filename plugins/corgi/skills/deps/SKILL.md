@@ -107,9 +107,13 @@ their breaking changes listed. A person reads the majors.
 - A major installed before its migration guide was read.
 - "Tests pass" for a runtime library, with the stack never booted.
 - A pin removed without reading why it was there.
+- A framework or bundler upgrade merged on local device checks, with no CI stack run from the branch.
 
 ## See also
 
 - **[`security`](../security/SKILL.md)** when the question is whether a hole is reachable.
 - **[`quality`](../quality/SKILL.md)** for dead dependencies, **[`ci`](../ci/SKILL.md)** when the runtime version lives in the pipeline.
 - An Expo SDK upgrade has its own skill in the `expo` plugin; use it when it is installed.
+  The proof stays here: after that skill, run the workspace's CI stack e2e from the
+  branch and read its result before the PR leaves draft. The CI runner has less memory,
+  a cold cache and a production bundle; a local device shows none of the three.
