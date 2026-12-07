@@ -214,6 +214,10 @@ else the session offers (a monitor, a push, a browser, a device, a language serv
      script (`test:cov:check`, `check-coverage` step, `--coverage` floor) or CI
      workflow (`.github/workflows`, `.gitlab-ci.yml`). Note it; Phase 3 runs same
      gate before PR, not only scoped test.
+     Diff changes build itself (framework/SDK major, bundler or compiler
+     config, app config, native module major) → also dispatch workspace's CI
+     whole-stack e2e from branch, read result before PR leaves draft: CI runner
+     memory, cold cache, production bundle differ from local.
 4. **Detect tracker.** Read `../_shared/tracker-mcp.md` first.
 
 ## Phase 1 - Investigate (once), then spec

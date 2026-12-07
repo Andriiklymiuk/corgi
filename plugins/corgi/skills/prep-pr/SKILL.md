@@ -31,6 +31,12 @@ first red.
    that differs). It finds nothing changed → `corgi test --service <svc>` per repo in
    scope. Also run the repo's own CI gate when it has one (coverage floor, typecheck,
    lint) through `corgi exec <svc> -- <cmd>`.
+   A diff that changes the build itself (a framework or SDK major, the bundler or
+   compiler config, the app config, a native module major) also runs the workspace's CI
+   whole-stack e2e from the branch: dispatch it, do not wait on it idle, read its result
+   before the PR leaves draft. The CI runner has less memory, a cold cache and a
+   production bundle; a local run shows none of the three. No such workflow → say so in
+   the PR body.
 3. **Second reviewer**: hunt the diff for every kind in
    `../_shared/second-reviewer.md` that applies, from the whole tree, each finding a
    scenario. Blocking → fix and re-run the tests; the rest → the PR body.
