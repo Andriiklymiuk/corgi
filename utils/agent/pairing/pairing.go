@@ -2,10 +2,12 @@ package pairing
 
 import (
 	"andriiklymiuk/corgi/utils/atomicfile"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -321,6 +323,58 @@ func (s *Session) Redeem(offered string) error {
 	return nil
 }
 
+const (
+	proofDevice = "corgi-pair-v2|device|"
+	proofServer = "corgi-pair-v2|server|"
+)
+
+func pairProof(code, message string) string {
+	mac := hmac.New(sha256.New, []byte(NormalizeCode(code)))
+	mac.Write([]byte(message))
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func DeviceProof(code, devicePub string) string {
+	return pairProof(code, proofDevice+strings.TrimSpace(devicePub))
+}
+
+// RedeemProof takes the device's proof in place of the code, so the code
+// never travels and a relay in the middle cannot swap the device's key.
+func (s *Session) RedeemProof(proof, devicePub string) error {
+	if s == nil {
+		return fmt.Errorf("%w: pairing is not open", ErrBadRequest)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	switch {
+	case s.used:
+		return fmt.Errorf("%w: that pairing code has already been used", ErrBadRequest)
+	case s.attempts >= MaxAttempts:
+		return fmt.Errorf("%w: too many attempts - restart corgi mcp to pair", ErrBadRequest)
+	case !s.now().Before(s.expires):
+		return fmt.Errorf("%w: that pairing code has expired - restart corgi mcp to pair", ErrBadRequest)
+	}
+
+	s.attempts++
+	if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(proof)), []byte(DeviceProof(s.code, devicePub))) != 1 {
+		return fmt.Errorf("%w: that pairing code is not correct", ErrBadRequest)
+	}
+	s.used = true
+	return nil
+}
+
+// ServerProof shows the device that the key it got back came from the
+// machine that showed the code.
+func (s *Session) ServerProof(serverPub, devicePub string) string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return pairProof(s.code, proofServer+strings.TrimSpace(serverPub)+"|"+strings.TrimSpace(devicePub))
+}
+
 func (s *Session) Close() {
 	if s == nil {
 		return
@@ -339,6 +393,18 @@ func PairWithKey(storePath string, session *Session, code, deviceName, pubKey st
 }
 
 func PairWithRole(storePath string, session *Session, code, deviceName, pubKey, role string) (string, error) {
+	return pairDevice(storePath, func() error { return session.Redeem(code) }, deviceName, pubKey, role)
+}
+
+// PairWithProof pairs a device that proved it knows the code without sending it.
+func PairWithProof(storePath string, session *Session, proof, deviceName, pubKey, role string) (string, error) {
+	if strings.TrimSpace(pubKey) == "" {
+		return "", fmt.Errorf("%w: a proof needs the device's key", ErrBadRequest)
+	}
+	return pairDevice(storePath, func() error { return session.RedeemProof(proof, pubKey) }, deviceName, pubKey, role)
+}
+
+func pairDevice(storePath string, redeem func() error, deviceName, pubKey, role string) (string, error) {
 	if role != "" && role != RoleViewer && role != RolePeer {
 		return "", fmt.Errorf("%w: role is viewer, peer or nothing", ErrBadRequest)
 	}
@@ -358,7 +424,7 @@ func PairWithRole(storePath string, session *Session, code, deviceName, pubKey, 
 	if err != nil {
 		return "", err
 	}
-	if err := session.Redeem(code); err != nil {
+	if err := redeem(); err != nil {
 		return "", err
 	}
 

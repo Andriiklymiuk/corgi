@@ -2470,6 +2470,15 @@ phones keep their tokens through the `--fresh`.
 
 ### End-to-end encrypted, phone to machine
 
+From corgi 2.74 and phone 1.16 the pairing itself is hidden too. `/pair`
+answers with the header `X-Corgi-Pair: 2`; the phone then sends
+`{device, pubKey, proof}` in place of the code, where `proof` is an
+HMAC-SHA256 of its public key with the code as the key. The machine answers
+with the token sealed under the shared key and its own `serverProof` over
+both public keys. So the code and the token never cross the Wi-Fi in the
+open, and a machine in the middle that swaps a key is refused by both
+sides. An older phone or machine pairs the old way.
+
 A token proves who is asking; it does not hide what is said. On a LAN the
 launcher speaks plain HTTP, and through a tunnel the provider terminates
 TLS and could read every board and every prompt. So the phone app (1.0.7+)

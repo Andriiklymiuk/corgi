@@ -534,3 +534,94 @@ func TestBearerAuthRefusesAKeyedDeviceOnMCP(t *testing.T) {
 		t.Fatalf("a keyed device cannot seal the MCP stream, so its token alone must not open it: reached=%v code=%d", reached, rec.Code)
 	}
 }
+
+func proofPairBody(t *testing.T, code string, phone *ecdh.PrivateKey, proofCode string) string {
+	t.Helper()
+	pub := pairing.PublicKeyString(phone.PublicKey())
+	body, _ := json.Marshal(map[string]string{"device": "phone", "pubKey": pub, "proof": pairing.DeviceProof(proofCode, pub)})
+	return string(body)
+}
+
+func TestPairByProofNeverSendsTheCodeOrAPlainToken(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "devices.json")
+	session, code, err := pairing.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/pair", pairingHandler(session, store))
+	phone, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	pub := pairing.PublicKeyString(phone.PublicKey())
+
+	rec := postPair(t, mux, proofPairBody(t, code, phone, code))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get(pairProofHeader) != "2" {
+		t.Fatal("the answer does not say this machine takes a proof")
+	}
+	var resp pairResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Token != "" || strings.Contains(rec.Body.String(), pairing.TokenPrefix) {
+		t.Fatalf("the token travelled in the open: %s", rec.Body.String())
+	}
+	if resp.ServerProof != session.ServerProof(resp.ServerPubKey, pub) || resp.ServerProof == "" {
+		t.Fatal("the machine did not prove it knows the code")
+	}
+	serverPub, err := pairing.ParsePublicKey(resp.ServerPubKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := pairing.SharedKeyOnDevice(phone, serverPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := pairing.Open(key, http.MethodPost, pairPath, []byte(resp.Sealed), time.Now())
+	if err != nil {
+		t.Fatalf("the phone could not open its token: %v", err)
+	}
+	var got struct{ Token string }
+	_ = json.Unmarshal(plain, &got)
+	devices, _ := pairing.Load(store)
+	if _, ok := devices.AuthorizeDevice(got.Token); !ok {
+		t.Fatalf("the sealed token %q is not a paired device", got.Token)
+	}
+}
+
+func TestPairByProofRefusesAProofMadeForAnotherKey(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "devices.json")
+	session, code, _ := pairing.NewSession()
+	mux := http.NewServeMux()
+	mux.Handle("/pair", pairingHandler(session, store))
+	phone, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	thief, _ := ecdh.X25519().GenerateKey(rand.Reader)
+
+	stolen := pairing.DeviceProof(code, pairing.PublicKeyString(phone.PublicKey()))
+	body, _ := json.Marshal(map[string]string{"device": "phone", "pubKey": pairing.PublicKeyString(thief.PublicKey()), "proof": stolen})
+	if rec := postPair(t, mux, string(body)); rec.Code != http.StatusForbidden {
+		t.Fatalf("a proof moved to another key paired: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := postPair(t, mux, proofPairBody(t, code, phone, "WRONGWRONGWRONGWRONG")); rec.Code != http.StatusForbidden {
+		t.Fatalf("a proof from a wrong code paired: %d", rec.Code)
+	}
+	body, _ = json.Marshal(map[string]string{"device": "phone", "proof": stolen})
+	if rec := postPair(t, mux, string(body)); rec.Code != http.StatusForbidden {
+		t.Fatalf("a proof with no key paired: %d", rec.Code)
+	}
+}
+
+func TestPairByProofCountsGuesses(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "devices.json")
+	session, code, _ := pairing.NewSession()
+	mux := http.NewServeMux()
+	mux.Handle("/pair", pairingHandler(session, store))
+	phone, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	for i := 0; i < pairing.MaxAttempts; i++ {
+		postPair(t, mux, proofPairBody(t, code, phone, "WRONGWRONGWRONGWRONG"))
+	}
+	if rec := postPair(t, mux, proofPairBody(t, code, phone, code)); rec.Code != http.StatusForbidden {
+		t.Fatalf("the right proof paired after the guesses ran out: %d", rec.Code)
+	}
+}

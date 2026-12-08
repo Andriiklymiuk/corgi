@@ -21,10 +21,13 @@ type pairRequest struct {
 	Code   string `json:"code"`
 	Device string `json:"device"`
 	PubKey string `json:"pubKey,omitempty"`
+	Proof  string `json:"proof,omitempty"`
 }
 
 type pairResponse struct {
-	Token        string `json:"token"`
+	Token        string `json:"token,omitempty"`
+	Sealed       string `json:"sealed,omitempty"`
+	ServerProof  string `json:"serverProof,omitempty"`
 	Daemon       string `json:"daemon"`
 	Device       string `json:"device"`
 	Version      string `json:"version"`
@@ -71,7 +74,8 @@ func pairingHandlerFor(window *pairWindow, storePath string) http.Handler {
 		session, role := window.get()
 		w.Header().Set(headerCacheControl, "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.Method == http.MethodGet {
+		w.Header().Set(pairProofHeader, "2")
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			servePairPage(w, session.Open())
 			return
 		}
@@ -119,7 +123,14 @@ func pairDevice(storePath string, session *pairing.Session, role string, req pai
 		}
 		serverPub = pairing.PublicKeyString(server.PublicKey())
 	}
-	token, err := pairing.PairWithRole(storePath, session, req.Code, req.Device, req.PubKey, role)
+	byProof := strings.TrimSpace(req.Proof) != ""
+	var token string
+	var err error
+	if byProof {
+		token, err = pairing.PairWithProof(storePath, session, req.Proof, req.Device, req.PubKey, role)
+	} else {
+		token, err = pairing.PairWithRole(storePath, session, req.Code, req.Device, req.PubKey, role)
+	}
 	if err != nil {
 		if errors.Is(err, pairing.ErrBadRequest) {
 			return pairResponse{}, http.StatusForbidden, err.Error()
@@ -134,8 +145,40 @@ func pairDevice(storePath string, session *pairing.Session, role string, req pai
 		utils.Infof("paired device %q\n", device)
 	}
 	host, _ := os.Hostname()
-	return pairResponse{Token: token, Daemon: host, Device: device, Version: APP_VERSION, ServerPubKey: serverPub,
-		Role: role, PublicURL: strings.TrimSuffix(launcherURL(), "/app")}, 0, ""
+	resp := pairResponse{Token: token, Daemon: host, Device: device, Version: APP_VERSION, ServerPubKey: serverPub,
+		Role: role, PublicURL: strings.TrimSuffix(launcherURL(), "/app")}
+	if byProof {
+		sealed, err := sealPairToken(storePath, req.PubKey, token)
+		if err != nil {
+			utils.Infof("pairing: could not seal the token: %v\n", err)
+			return pairResponse{}, http.StatusInternalServerError, failed
+		}
+		resp.Token, resp.Sealed = "", sealed
+		resp.ServerProof = session.ServerProof(serverPub, req.PubKey)
+	}
+	return resp, 0, ""
+}
+
+const pairPath = "/pair"
+
+const pairProofHeader = "X-Corgi-Pair"
+
+func sealPairToken(storePath, devicePub, token string) (string, error) {
+	server, err := pairing.LoadOrCreateServerKey(pairing.ServerKeyPath(filepath.Dir(storePath)))
+	if err != nil {
+		return "", err
+	}
+	pk, err := pairing.ParsePublicKey(devicePub)
+	if err != nil || pk == nil {
+		return "", fmt.Errorf("the device sent no usable key")
+	}
+	key, err := pairing.SharedKey(server, pk)
+	if err != nil {
+		return "", err
+	}
+	body, _ := json.Marshal(map[string]string{"token": token})
+	sealed, err := pairing.Seal(key, http.MethodPost, pairPath, body, time.Now())
+	return string(sealed), err
 }
 
 const pairClosedHTML = `<!doctype html>
