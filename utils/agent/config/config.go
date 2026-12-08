@@ -252,7 +252,7 @@ var defaultRecheckWords = []string{"fixed", "done", "addressed", "updated", "res
 
 func (r *SlackReview) ApprovedWord() string { return firstSet(r.Approved, "Approved") }
 
-var defaultCommentsWords = []string{"Some comments", "A few comments", "Couple of comments", "Some notes", "A few notes", "Left comments"}
+var defaultCommentsWords = []string{"Some comments", "Commented"}
 
 func (r *SlackReview) CommentsWord() string {
 	if r.Comments != "" {

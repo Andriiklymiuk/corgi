@@ -85,6 +85,8 @@ func (d *Daemon) sayReviewVerdict(ctx context.Context, run fixRun) {
 		comments = comments || one.Comments > 0 || one.ChangesRequested
 	}
 	switch {
+	case comments && e.SecondLook:
+		utils.Infof("agent: watch %s: second look at %s left comments; the thread already says so\n", run.spec.Workspace, e.Ref)
 	case comments:
 		d.say(ctx, run.spec, e, words.CommentsWord(), "")
 	case approvedAll && len(e.Skipped) > 0:
@@ -132,4 +134,45 @@ func (d *Daemon) sayFixedInReviewThreads(ctx context.Context, spec WatchSpec, e 
 		}
 		_ = watch.MarkChannelPostFixed(d.Dir, t, now)
 	}
+}
+
+func pullNeedsNoReview(st watch.PullStatus, asked time.Time) string {
+	switch {
+	case st.State == "merged" || st.State == "closed":
+		return st.State
+	case st.Review == "approved":
+		return "approved"
+	case !asked.IsZero() && st.MyReviewAt.After(asked):
+		return "reviewed by me since it was asked"
+	}
+	return ""
+}
+
+func channelReviewSettled(ctx context.Context, spec WatchSpec, e watch.Event) string {
+	if !isChannelReview(spec, e) || len(e.Links) == 0 {
+		return ""
+	}
+	var asker watch.PullAsker
+	for _, src := range spec.Sources {
+		if a, ok := src.(watch.PullAsker); ok {
+			asker = a
+			break
+		}
+	}
+	if asker == nil {
+		return ""
+	}
+	var why []string
+	for _, link := range e.Links {
+		st, ok := asker.PullStatus(ctx, watch.PullRef(link))
+		if !ok {
+			return ""
+		}
+		reason := pullNeedsNoReview(st, e.At)
+		if reason == "" {
+			return ""
+		}
+		why = append(why, reason)
+	}
+	return "nothing left to review: " + strings.Join(uniqueStrings(why), ", ")
 }

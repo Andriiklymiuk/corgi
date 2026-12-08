@@ -42,23 +42,24 @@ const (
 )
 
 type Event struct {
-	Key       string   `json:"key"`
-	Source    string   `json:"source"`
-	Kind      Kind     `json:"kind"`
-	Workspace string   `json:"workspace,omitempty"`
-	Ref       string   `json:"ref"`
-	Title     string   `json:"title"`
-	Body      string   `json:"body,omitempty"`
-	URL       string   `json:"url,omitempty"`
-	Author    string   `json:"author,omitempty"`
-	Labels    []string `json:"labels,omitempty"`
-	Links     []string `json:"links,omitempty"`
-	Skipped   []string `json:"skipped,omitempty"`
-	State     string   `json:"state,omitempty"`
-	Assignee  string   `json:"assignee,omitempty"`
-	Mine      bool     `json:"mine,omitempty"`
-	Self      bool     `json:"self,omitempty"`
-	Bot       bool     `json:"bot,omitempty"`
+	Key        string   `json:"key"`
+	Source     string   `json:"source"`
+	Kind       Kind     `json:"kind"`
+	Workspace  string   `json:"workspace,omitempty"`
+	Ref        string   `json:"ref"`
+	Title      string   `json:"title"`
+	Body       string   `json:"body,omitempty"`
+	URL        string   `json:"url,omitempty"`
+	Author     string   `json:"author,omitempty"`
+	Labels     []string `json:"labels,omitempty"`
+	Links      []string `json:"links,omitempty"`
+	Skipped    []string `json:"skipped,omitempty"`
+	SecondLook bool     `json:"secondLook,omitempty"`
+	State      string   `json:"state,omitempty"`
+	Assignee   string   `json:"assignee,omitempty"`
+	Mine       bool     `json:"mine,omitempty"`
+	Self       bool     `json:"self,omitempty"`
+	Bot        bool     `json:"bot,omitempty"`
 	// A pull request review's verdict: approved, changes_requested, commented.
 	Review string `json:"review,omitempty"`
 	// A subtask names its parent; a parent lists its open subtasks of mine.

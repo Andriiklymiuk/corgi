@@ -93,7 +93,9 @@ func (s *Slack) reviewFollowUps(ctx context.Context, cursor Cursor, me, team str
 		}
 		cursor[key] = reply.TS
 		c := slackConversation{ID: channel, Name: channelNameIn(cursor, channel)}
-		events = append(events, s.event(ctx, cursor, reply, c, me, team, KindChatMessage))
+		again := s.event(ctx, cursor, reply, c, me, team, KindChatMessage)
+		again.SecondLook = true
+		events = append(events, again)
 	}
 	return events
 }

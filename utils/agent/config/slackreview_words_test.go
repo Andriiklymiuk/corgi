@@ -14,12 +14,10 @@ func TestCommentsWordVariesUnlessConfigured(t *testing.T) {
 		}
 		seen[word] = true
 	}
-	if len(seen) < 2 {
+	if len(seen) != len(defaultCommentsWords) {
 		t.Fatalf("the default word never changed: %v", seen)
 	}
-	for range 20 {
-		if got := (&SlackReview{Comments: "Notes left"}).CommentsWord(); got != "Notes left" {
-			t.Fatalf("configured word was replaced by %q", got)
-		}
+	if got := (&SlackReview{Comments: "Notes left"}).CommentsWord(); got != "Notes left" {
+		t.Fatalf("configured word was replaced by %q", got)
 	}
 }

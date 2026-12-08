@@ -701,6 +701,9 @@ func (d *Daemon) stillWorthFixing(ctx context.Context, spec WatchSpec, e watch.E
 	if over := settledOnTracker(ctx, spec, e, states); over != "" {
 		return itIsPrefix + over
 	}
+	if why := channelReviewSettled(ctx, spec, e); why != "" {
+		return why
+	}
 	if e.Kind == watch.KindReviewRequested && !e.At.IsZero() && !e.NotBefore.IsZero() {
 		if why := reviewedSince(ctx, spec, e); why != "" {
 			return why
@@ -1530,10 +1533,18 @@ func routineScope(spec WatchSpec, e watch.Event) string {
 		" --project " + spec.Dir + " --days 7`), and its runs with `--workspace .`."
 }
 
+func secondLookNote(e watch.Event) string {
+	if !e.SecondLook {
+		return ""
+	}
+	return "You reviewed this before and the author says it is answered: read your earlier comments and the replies first. " +
+		"Never post a point that was already raised, by you or anyone. Approve when nothing is left; comment only on what is new or still open. "
+}
+
 func unattendedSuffix(spec WatchSpec, e watch.Event) string {
 	if e.Kind == watch.KindReviewRequested {
 		return unattendedRunNote +
-			"decide as the skill says and go on. Change no code and push nothing. " + postedProof +
+			"decide as the skill says and go on. Change no code and push nothing. " + secondLookNote(e) + postedProof +
 			"If you truly cannot proceed, leave a handoff with `corgi agent handoff --ref " + e.Ref + " --blocked <reason>` and stop. " +
 			"Start your final message with `Outcome: replied` if you posted anything, `Outcome: nothing` if you posted nothing anywhere, " +
 			"then one line per pull request saying what you posted on it: approved, comments (how many), or nothing."
