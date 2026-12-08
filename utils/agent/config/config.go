@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -250,8 +251,16 @@ type SlackReview struct {
 var defaultRecheckWords = []string{"fixed", "done", "addressed", "updated", "resolved"}
 
 func (r *SlackReview) ApprovedWord() string { return firstSet(r.Approved, "Approved") }
-func (r *SlackReview) CommentsWord() string { return firstSet(r.Comments, "Some comments") }
-func (r *SlackReview) FixedWord() string    { return firstSet(r.Fixed, "Fixed") }
+
+var defaultCommentsWords = []string{"Some comments", "A few comments", "Couple of comments", "Some notes", "A few notes", "Left comments"}
+
+func (r *SlackReview) CommentsWord() string {
+	if r.Comments != "" {
+		return r.Comments
+	}
+	return defaultCommentsWords[rand.IntN(len(defaultCommentsWords))]
+}
+func (r *SlackReview) FixedWord() string { return firstSet(r.Fixed, "Fixed") }
 
 func (r *SlackReview) RecheckWords() []string {
 	if len(r.Recheck) > 0 {
