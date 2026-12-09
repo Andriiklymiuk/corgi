@@ -36,6 +36,7 @@ const ideaPageHTML = `<!doctype html>
   h1{font-size:1rem;margin:0;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sub{color:var(--dim);font-size:.78rem;margin-top:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tags{display:flex;gap:.3rem;flex-wrap:wrap}
+  .tags:empty,.signed:empty{display:none}
   .tag{font-size:.68rem;color:var(--dim);border:1px solid var(--line);border-radius:1rem;padding:.1rem .45rem}
   .pill{font-size:.72rem;border-radius:.4rem;padding:.1rem .4rem;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
   .pill.open{color:var(--amber)}
@@ -45,9 +46,11 @@ const ideaPageHTML = `<!doctype html>
   .pill.proposal{color:var(--purple)}
   .pill.building,.pill.approved,.pill.Done,.pill.Review{color:var(--green)}
   .pill.Doing{color:var(--amber)}
-  .btn{border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:.45rem;padding:.4rem .7rem;font-size:.8rem;font-weight:500}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:2rem;line-height:1.2;white-space:nowrap;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:.45rem;padding:.4rem .7rem;font-size:.8rem;font-weight:500}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  .btn.small{padding:.25rem .5rem;font-size:.72rem}
+  .btn.small{min-height:1.6rem;padding:.25rem .5rem;font-size:.72rem}
+  .head .btn,.pop .row .btn,.compose .row .btn,.quick .btn{min-height:1.9rem;padding:0 .7rem;font-size:.78rem}
+  .head .pill,.head .tag{display:inline-flex;align-items:center;min-height:1.4rem}
   .btn:disabled{opacity:.5;cursor:default}
   .btn.ghost{background:none;color:var(--dim)}
   .you{font-size:.76rem;color:var(--dim)}
@@ -92,7 +95,7 @@ const ideaPageHTML = `<!doctype html>
   .card .del:hover{color:var(--red)}
   .card .when{cursor:pointer}
   mark.pending{background:#1c2a4a;color:inherit;border-bottom:2px solid var(--accent);border-radius:.15rem}
-  .att{cursor:pointer;color:var(--dim);font-size:.76rem;padding:0 .15rem;user-select:none}
+  .att{display:inline-flex;align-items:center;min-height:1.9rem;cursor:pointer;color:var(--dim);font-size:.76rem;padding:0 .15rem;user-select:none}
   .chips{display:flex;flex-wrap:wrap;gap:.3rem}
   .chips:not(:empty){margin-top:.35rem}
   .guest{font-size:.6rem;letter-spacing:.03em;color:var(--dim2);border:1px solid var(--line);border-radius:.3rem;padding:0 .3rem}
@@ -152,7 +155,7 @@ const ideaPageHTML = `<!doctype html>
   .reply .top{margin-bottom:.1rem}
   .acts{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem;align-items:center}
   .quick{display:flex;gap:.35rem;align-items:flex-end;margin-top:.5rem}
-  .quick textarea{flex:1;min-height:2rem;max-height:9rem;font-size:.82rem;padding:.35rem .5rem;border-radius:.4rem}
+  .quick textarea{flex:1;min-height:1.9rem;line-height:1.2;max-height:9rem;font-size:.82rem;padding:.35rem .5rem;border-radius:.4rem}
   textarea,input[type=text]{width:100%;font:inherit;font-size:.86rem;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:.45rem;padding:.5rem .6rem;resize:vertical}
   textarea:focus,input:focus{outline:none;border-color:var(--accent-line)}
   @media (pointer:coarse){textarea,input:not([type=checkbox]):not([type=radio]),select{font-size:16px!important}}
@@ -180,6 +183,7 @@ const ideaPageHTML = `<!doctype html>
   ol.decisions .dby{color:var(--dim2);font-size:.72rem;margin-left:.4rem}
   ol.decisions .btn{margin-left:.3rem;padding:0 .3rem}
   .mockwrap{border:1px solid var(--line);border-radius:.7rem;overflow:hidden;background:#fff;margin:.4rem 0}
+  iframe.diagram{display:block;width:100%;height:14rem;border:0;background:transparent;margin:.6rem 0;color-scheme:dark}
   #mock{width:100%;height:46rem;max-height:80vh;border:0;display:block}
   .agents{max-width:76rem;margin:0 auto;padding:0 max(1rem,env(safe-area-inset-right)) 2rem max(1rem,env(safe-area-inset-left));color:var(--dim2);font-size:.72rem;word-break:break-all}
   .agents a{color:var(--dim)}
@@ -260,8 +264,9 @@ const ideaPageHTML = `<!doctype html>
   const base = '/idea/' + encodeURIComponent(slug);
   let doc = null, filter = 'all', pending = null, attached = [], focus = 0, editing = false;
 
-  const you = () => { try { return localStorage.getItem('corgi_idea_name') || ''; } catch { return ''; } };
-  const setYou = n => { try { localStorage.setItem('corgi_idea_name', n); } catch {} $('#you').textContent = n || 'someone'; };
+  let youNow = '';
+  const you = () => { try { return localStorage.getItem('corgi_idea_name') || youNow; } catch { return youNow; } };
+  const setYou = n => { youNow = n; try { localStorage.setItem('corgi_idea_name', n); } catch {} $('#you').textContent = n || 'someone'; };
   const askYou = () => { const n = prompt('your name, as it appears on comments', you() || ''); if (n !== null) setYou(n.trim()); return you(); };
   const me = () => you() || askYou() || 'someone';
   $('#you').onclick = askYou;
@@ -324,10 +329,12 @@ const ideaPageHTML = `<!doctype html>
     }
   }
   function sectionOf(h) { let t = ''; for (let e = h.nextElementSibling; e && !/^H[12]$/.test(e.tagName); e = e.nextElementSibling) t += e.textContent + ' '; return t.replace(/\s+/g, ' ').trim(); }
+  addEventListener('message', ev => { const d = ev.data; if (!d || typeof d.corgiDiagram !== 'number') return; document.querySelectorAll('iframe.diagram').forEach(f => { if (f.contentWindow === ev.source) f.style.height = Math.min(Math.max(+d.height || 0, 60), 4000) + 'px'; }); });
   function renderDoc() {
     const root = $('#doc'); root.innerHTML = doc.html || '';
     root.querySelectorAll('[data-file]').forEach(m => { m.src = base + '/file/' + encodeURIComponent(m.dataset.file) + (key ? '?k=' + encodeURIComponent(key) : ''); });
     root.querySelectorAll('a[href]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+    root.querySelectorAll('pre > code.language-mermaid').forEach((c, n) => { const f = el('iframe', 'diagram'); f.setAttribute('sandbox', 'allow-scripts'); f.title = 'diagram'; f.src = base + '/diagram/' + n + (key ? '?k=' + encodeURIComponent(key) : ''); c.parentElement.replaceWith(f); });
     for (const c of doc.comments || []) {
       if (!c.anchor || (c.status === 'resolved' && filter !== 'resolved')) continue;
       const r = findQuote(root, c.anchor); if (r) markRange(r, c);

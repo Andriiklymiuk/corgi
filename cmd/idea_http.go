@@ -203,6 +203,8 @@ func ideaOpenHandler(token, deviceStore string) http.HandlerFunc {
 		slug, what, name := parts[0], parts[1], parts[2]
 		trusted := ideaTrusted(r, token, deviceStore)
 		switch {
+		case slug == ideaAssetSlug && what == ideaMermaidAsset:
+			ideaMermaidScript(w, r)
 		case slug == "":
 			ideaIndex(w, r, trusted)
 		case what == "":
@@ -313,6 +315,8 @@ func ideaReadPart(w http.ResponseWriter, r *http.Request, dir string, id *idea.I
 		ideaFile(w, r, dir, id, req.name)
 	case "mock":
 		ideaMockPart(w, r, dir, id, req)
+	case ideaDiagramPart:
+		ideaDiagram(w, r, id, req.name)
 	default:
 		writeLaunchError(w, http.StatusNotFound, "no such part of an idea page")
 	}
