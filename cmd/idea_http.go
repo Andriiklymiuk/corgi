@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -150,7 +151,23 @@ func ideaDocument(dir string, id *idea.Idea, withHTML, trusted bool) map[string]
 // renderIdeaHTML is the page as HTML: raw HTML in the markdown is dropped,
 // and no smart quotes, so the words on the screen are the words in the
 // file and a highlight can be found again.
-func renderIdeaHTML(md string) string { return renderMarkdown(md, 0) }
+func renderIdeaHTML(md string) string { return renderMarkdown(withoutFrontMatter(md), 0) }
+
+var frontMatterKey = regexp.MustCompile(`^[A-Za-z_][\w-]*:`)
+
+func withoutFrontMatter(md string) string {
+	const fence = "---"
+	lines := strings.Split(md, "\n")
+	if len(lines) < 3 || strings.TrimRight(lines[0], " \r") != fence || !frontMatterKey.MatchString(lines[1]) {
+		return md
+	}
+	for i := 2; i < len(lines); i++ {
+		if strings.TrimRight(lines[i], " \r") == fence {
+			return strings.TrimLeft(strings.Join(lines[i+1:], "\n"), "\n")
+		}
+	}
+	return md
+}
 
 func renderMarkdown(md string, more blackfriday.Extensions) string {
 	r := mediaRenderer{blackfriday.NewHTMLRenderer(blackfriday.HTMLRendererParameters{Flags: blackfriday.UseXHTML | blackfriday.SkipHTML | blackfriday.Safelink})}

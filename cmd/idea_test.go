@@ -879,3 +879,19 @@ func TestHistoryIsServedAndNamesWhoChangedThePage(t *testing.T) {
 		t.Fatal("the document carries the revision list")
 	}
 }
+
+func TestAPageShowsItsTextNotItsFrontMatter(t *testing.T) {
+	doc := "---\ntitle: Rollout\ntags:\n  - doc/spec\n  - repo/api\n---\n\n# Rollout\n\nText.\n"
+	got := renderIdeaHTML(doc)
+	if strings.Contains(got, "repo/api") || strings.Contains(got, "title:") || !strings.Contains(got, "Rollout</h1>") || !strings.Contains(got, "Text.") {
+		t.Fatalf("front matter is not page text: %s", got)
+	}
+	rule := "---\n\nAfter a rule.\n"
+	if got := renderIdeaHTML(rule); !strings.Contains(got, "<hr") || !strings.Contains(got, "After a rule.") {
+		t.Fatalf("a page that opens with a rule keeps it: %s", got)
+	}
+	open := "---\ntitle: never closed\n\n# Still here\n"
+	if got := renderIdeaHTML(open); !strings.Contains(got, "Still here") {
+		t.Fatalf("front matter with no end is left as text: %s", got)
+	}
+}
