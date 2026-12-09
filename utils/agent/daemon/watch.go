@@ -248,6 +248,18 @@ func fixTimeoutFor(e watch.Event) time.Duration {
 	return 45 * time.Minute
 }
 
+func runClock(limit time.Duration, now time.Time) string {
+	span := fmt.Sprintf("%d minutes", int(limit.Minutes()))
+	if hours := int(limit.Hours()); limit == time.Duration(hours)*time.Hour {
+		span = fmt.Sprintf("%d hours", hours)
+		if hours == 1 {
+			span = "1 hour"
+		}
+	}
+	return "\n\nThis run is cut off " + span + " after it started, at " + now.Add(limit).Format("15:04 on 2 January") + " local time; `date` shows the clock. " +
+		"Use the time the work needs. When the rest will not fit, stop before the limit and end the run the way this prompt says, not mid-step."
+}
+
 var claudeCommand = func(ctx context.Context, dir string, env []string, args ...string) *exec.Cmd {
 	return harnessCommand(ctx, harness.For("", ""), dir, env, args...)
 }
@@ -1634,7 +1646,8 @@ func fixArgs(spec WatchSpec, e watch.Event) []string {
 }
 
 func fixArgsWith(spec WatchSpec, e watch.Event, handover string) []string {
-	prompt := withApprove(fixPrompt(e), spec.Approve) + routineScope(spec, e) + identityNote(spec) + unattendedSuffix(spec, e)
+	prompt := withApprove(fixPrompt(e), spec.Approve) + routineScope(spec, e) + identityNote(spec) + unattendedSuffix(spec, e) +
+		runClock(fixTimeoutFor(e), time.Now())
 	if p, ok := packetFor(spec.Dir, e.Ref); ok {
 		prompt += "\n\nAn earlier run left a handoff for this ticket. Read it first; it is typed state, not a transcript. " +
 			"Its verification was re-run at the current head: " + packetTrust(spec.Dir, p, spec.DoneWhen) + "\n" + p.Markdown()

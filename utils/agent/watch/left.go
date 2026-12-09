@@ -364,7 +364,8 @@ func (t *LeftTicks) All() map[string]LeftTick {
 
 func LeftInstruction() string {
 	return "If something is left for a person, end with a `## " + leftHeading + "` heading and one `- ` line per item, " +
-		"each one thing a person must do; leave the heading out when nothing is. Do not list what corgi does on its own " +
+		"each one thing a person must do; leave the heading out when nothing is. Trouble with the run itself goes there too, " +
+		"even when you worked around it: a missing file, a login that did not work, a tool that failed without an error. Do not list what corgi does on its own " +
 		"(watching CI, starting a run when it goes red).\n"
 }
 
