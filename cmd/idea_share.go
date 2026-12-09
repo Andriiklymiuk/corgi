@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,12 +18,16 @@ import (
 )
 
 var ideaShareCmd = &cobra.Command{
-	Use:   "share <slug | file.md> [--off] [--rotate]",
+	Use:   "share <slug | file.md | folder> [--off] [--rotate]",
 	Short: "The link for the team: anyone with it reads and comments, the agent answers. A markdown file becomes a page first",
 	Long: `  corgi idea share docs/specs/checkout.md
       the file becomes a page (kept word for word), and the link for the
       team is printed and copied; share the same file again after editing
       it and the same page is updated, the link stays
+  corgi idea share docs
+      every markdown file under the folder becomes its own page, and one
+      index page lists them: its link is the one to send. Share the folder
+      again after editing and the same pages are updated
   corgi idea share checkout
       the link of a page that is already here
   corgi idea share checkout --off
@@ -60,6 +65,18 @@ about every comment on the desktop and the phone.`,
 		if cmd.Flags().Changed("read-only") {
 			ro, _ := cmd.Flags().GetBool("read-only")
 			req.ReadOnly = &ro
+		}
+		if root, ok := folderTarget(dir, req); ok {
+			out, err := shareFolder(dir, root, req, time.Now())
+			if err != nil {
+				exitWithError("idea", err, 1)
+			}
+			if utils.JSONOutput {
+				utils.PrintJSON(out)
+				return
+			}
+			out.print(out.Index.Link != "" && !noCopy && copyToClipboard(out.Index.Link))
+			return
 		}
 		res, err := shareFromCommandLine(dir, req, time.Now())
 		if err != nil {
@@ -160,6 +177,10 @@ func shareIdea(dir string, req shareRequest, now time.Time) (shareResult, error)
 }
 
 func shareFromCommandLine(dir string, req shareRequest, now time.Time) (shareResult, error) {
+	if root, ok := folderTarget(dir, req); ok {
+		out, err := shareFolder(dir, root, req, now)
+		return out.Index, err
+	}
 	req, err := withFileTarget(dir, req)
 	if err != nil {
 		return shareResult{}, err
@@ -266,6 +287,122 @@ func createSharedPage(dir string, req shareRequest, text string, now time.Time) 
 	}
 	nudgeDaemon(dir)
 	return id.Meta.Slug, nil
+}
+
+const maxFolderPages = 200
+
+type folderShare struct {
+	Folder string        `json:"folder"`
+	Index  shareResult   `json:"index"`
+	Pages  []shareResult `json:"pages"`
+	Left   []string      `json:"left,omitempty"`
+}
+
+func folderTarget(dir string, req shareRequest) (string, bool) {
+	target := strings.TrimSpace(req.Target)
+	if req.Markdown != "" || target == "" {
+		return "", false
+	}
+	if idea.ValidSlug(target) {
+		if _, err := idea.Load(dir, target); err == nil {
+			return "", false
+		}
+	}
+	path, err := filepath.Abs(target)
+	if err != nil {
+		return "", false
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return "", false
+	}
+	return path, true
+}
+
+func markdownFilesIn(root string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type().IsRegular() && strings.EqualFold(filepath.Ext(name), ".md") {
+			files = append(files, path)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no markdown file under %s", root)
+	}
+	if len(files) > maxFolderPages {
+		return nil, fmt.Errorf("%d markdown files under %s - a folder shares up to %d; name a smaller folder", len(files), root, maxFolderPages)
+	}
+	return files, nil
+}
+
+func shareFolder(dir, root string, req shareRequest, now time.Time) (folderShare, error) {
+	files, err := markdownFilesIn(root)
+	if err != nil {
+		return folderShare{}, err
+	}
+	out := folderShare{Folder: root}
+	list := &strings.Builder{}
+	for _, file := range files {
+		rel, _ := filepath.Rel(root, file)
+		rel = filepath.ToSlash(rel)
+		one := req
+		one.Target, one.Title = file, ""
+		one, err := withFileTarget(dir, one)
+		var res shareResult
+		if err == nil {
+			res, err = shareIdea(dir, one, now)
+		}
+		if err != nil {
+			out.Left = append(out.Left, rel+": "+err.Error())
+			continue
+		}
+		out.Pages = append(out.Pages, res)
+		list.WriteString(folderIndexLine(dir, res, rel))
+	}
+	if len(out.Pages) == 0 {
+		return out, fmt.Errorf("no page could be made from %s: %s", root, strings.Join(out.Left, "; "))
+	}
+	name := filepath.Base(root)
+	index := req
+	index.Target, index.Source, index.Title = "", root, firstNonEmpty(strings.TrimSpace(req.Title), name)
+	index.Markdown = fmt.Sprintf("# %s\n\nEvery page of `%s`. Each one has its own comments.\n\n%s", index.Title, name, list.String())
+	out.Index, err = shareIdea(dir, index, now)
+	if err != nil {
+		return out, err
+	}
+	if out.Index.Created {
+		_, _ = idea.Update(dir, out.Index.Slug, func(id *idea.Idea) error { id.Meta.Auto = false; return nil })
+	}
+	return out, nil
+}
+
+func folderIndexLine(dir string, res shareResult, rel string) string {
+	page, err := idea.Load(dir, res.Slug)
+	if err != nil || page.Meta.Key == "" {
+		return fmt.Sprintf("- %s (`%s`)\n", res.Name, rel)
+	}
+	return fmt.Sprintf("- [%s](/idea/%s?k=%s) (`%s`)\n", res.Name, page.Meta.Slug, page.Meta.Key, rel)
+}
+
+func (f folderShare) print(copied bool) {
+	fmt.Printf("%d page(s) from %s, listed on one index page\n", len(f.Pages), f.Folder)
+	for _, l := range f.Left {
+		fmt.Println("  left out: " + l)
+	}
+	f.Index.print(copied)
 }
 
 // repoRootOf is the git checkout dir sits in, or dir itself.

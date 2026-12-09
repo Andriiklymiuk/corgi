@@ -38,6 +38,16 @@ chat, now. No questions, no rewrite.
    up` gives it a public address). Never hand a `127.0.0.1` link to a team as if it
    works.
 
+A whole folder of docs ("let me comment on the docs", "preview all the specs"): `corgi
+idea share <folder> --json` (or `corgi idea open <folder>`). Every markdown file under
+it becomes its own page, kept in step with its file, and one index page lists them -
+`index.link` is the link to give. Hidden folders and `node_modules` are skipped, `left`
+names the files that made no page, and a folder holds up to 200 files: past that, name
+a sub-folder. Share the folder again after edits and the same pages are updated. A
+comment on a page is answered on that page and the fix lands in that page's file, so
+the person reviews the result with `git diff`. Use the command line for a file or a
+folder: `corgi_idea_share` takes text, never a path.
+
 While you brainstorm, `corgi idea open <file.md>` puts the file in the browser as a page
 with comments, so the person reads and marks it up instead of scrolling the chat; the
 VS Code has the same (right-click the file: Open in Corgi Preview). Comments people leave

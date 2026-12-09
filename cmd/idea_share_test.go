@@ -298,7 +298,104 @@ func TestAFileWithoutAHeadingIsNamedByItsFile(t *testing.T) {
 	if page, _ := idea.Load(dir, res.Slug); page.Meta.Type != idea.TypeHLD {
 		t.Fatalf("the type asked for: %s", page.Meta.Type)
 	}
-	if _, err := shareFromCommandLine(dir, shareRequest{Target: folder}, time.Now()); err == nil {
-		t.Fatal("a folder is no page")
+	if _, err := shareFromCommandLine(dir, shareRequest{Target: t.TempDir()}, time.Now()); err == nil {
+		t.Fatal("a folder with no markdown is no page")
+	}
+}
+
+func TestSharingAFolderMakesAPagePerFileAndOneIndex(t *testing.T) {
+	dir := phoneBoard(t, false)
+	quietIdeaNotify(t)
+	root := filepath.Join(t.TempDir(), "docs")
+	write := func(rel, text string) string {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	guide := write("guide.md", "# Guide\n\nStart here.\n")
+	write("api/auth.md", "# Auth\n\nTokens.\n")
+	write("empty.md", "\n")
+	write("notes.txt", "not a page")
+	write(".hidden/secret.md", "# Secret\n")
+	write("node_modules/pkg/readme.md", "# Pkg\n")
+
+	out, code := runIdea(t, "share", root, "--json")
+	first := ideaJSONOut(t, out)
+	pages, _ := first["pages"].([]any)
+	left, _ := first["left"].([]any)
+	if code != 0 || len(pages) != 2 || len(left) != 1 || !strings.Contains(fmt.Sprint(left[0]), "empty.md") {
+		t.Fatalf("two pages, the empty file left out: %d %s", code, out)
+	}
+	index := first["index"].(map[string]any)
+	indexSlug := index["slug"].(string)
+	if index["created"] != true || index["name"] != "docs" {
+		t.Fatalf("the index is a new page named by the folder: %s", out)
+	}
+	if got := len(idea.List(dir)); got != 3 {
+		t.Fatalf("two pages and the index, nothing from hidden folders or node_modules: %d", got)
+	}
+	page, err := idea.Load(dir, indexSlug)
+	if err != nil || page.Meta.Source != root || page.Meta.Auto {
+		t.Fatalf("the index remembers its folder and is not the agent's to amend: %v %+v", err, page.Meta)
+	}
+	for _, m := range idea.List(dir) {
+		if m.Slug == indexSlug {
+			continue
+		}
+		if !strings.Contains(page.Doc, "/idea/"+m.Slug+"?k="+m.Key) {
+			t.Fatalf("the index links %s with its key: %s", m.Slug, page.Doc)
+		}
+	}
+	if !strings.Contains(page.Doc, "(`api/auth.md`)") {
+		t.Fatalf("the index says where each page comes from: %s", page.Doc)
+	}
+
+	_ = os.WriteFile(guide, []byte("# Guide\n\nStart here, then read Auth.\n"), 0o600)
+	out, code = runIdea(t, "share", root, "--json")
+	again := ideaJSONOut(t, out)
+	if code != 0 || again["index"].(map[string]any)["slug"] != indexSlug || len(idea.List(dir)) != 3 {
+		t.Fatalf("the same folder is the same pages: %d %s", code, out)
+	}
+	edited := false
+	for _, m := range idea.List(dir) {
+		if m.Source == guide {
+			p, _ := idea.Load(dir, m.Slug)
+			edited = strings.Contains(p.Doc, "then read Auth")
+		}
+	}
+	if !edited {
+		t.Fatal("an edited file moves its page on")
+	}
+
+	if _, _ = runIdea(t, "open", root, "--print"); len(idea.List(dir)) != 3 {
+		t.Fatalf("open takes the folder and makes no second set of pages: %d", len(idea.List(dir)))
+	}
+	if out, code := runIdea(t, "share", root); code != 0 || !strings.Contains(out, "2 page(s) from") {
+		t.Fatalf("share says what it made: %d %s", code, out)
+	}
+
+	if _, code := runIdea(t, "share", root, "--off"); code != 0 {
+		t.Fatalf("off: %d", code)
+	}
+	for _, m := range idea.List(dir) {
+		if m.Key != "" {
+			t.Fatalf("off closes every page and the index: %+v", m)
+		}
+	}
+	closed, _ := idea.Load(dir, indexSlug)
+	if strings.Contains(closed.Doc, "?k=") {
+		t.Fatalf("a closed folder keeps no key on its index: %s", closed.Doc)
+	}
+
+	bare := filepath.Join(t.TempDir(), "bare")
+	_ = os.MkdirAll(bare, 0o700)
+	if _, code := runIdea(t, "share", bare); code != 1 {
+		t.Fatalf("a folder with no markdown is an error: %d", code)
 	}
 }

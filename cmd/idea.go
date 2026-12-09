@@ -1073,8 +1073,8 @@ func ideaRows(dir string, withLinks bool) []ideaRow {
 }
 
 var ideaOpenCmd = &cobra.Command{
-	Use:   "open <slug | file.md>",
-	Short: "The page in the browser, to read, highlight and comment; a markdown file becomes a page first",
+	Use:   "open <slug | file.md | folder>",
+	Short: "The page in the browser, to read, highlight and comment; a markdown file becomes a page first, a folder an index of its pages",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		dir := mustAgentDir()

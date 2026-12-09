@@ -24,9 +24,12 @@ The software factory idea, in corgi's words: you say what you want, the agent wr
 ```bash
 corgi idea new "a scheduling app for a coffee shop"
 corgi idea share docs/specs/checkout.md     # a spec you already have: the link for the team, copied
+corgi idea share docs                       # a whole folder: one page per markdown file, one index page to send
 ```
 
 Already brainstormed a spec with your agent? Say "give me a link for the team": the file becomes a page word for word, the link is on your clipboard, people comment without an account, the agent answers each comment and fixes the page - and the fix lands back in your file.
+
+A folder works the same way, one page per file. `corgi idea open docs` shows the index; you open a page from it, highlight and comment, and the fix lands in that page's file. Hidden folders and `node_modules` are left out, and one folder holds up to 200 markdown files.
 
 The agent (Claude Code or Codex, whichever the workspace runs) names the project, tags it, writes the page - what it is, who uses it, screens, data, a concrete infra choice, open questions, the first tasks - puts those tasks on the board under the page's name and tags, and leaves two or three **proposals** on the page as comments: an alternative stack, a feature to cut, a risk it saw.
 
