@@ -175,6 +175,8 @@ const ideaPageHTML = `<!doctype html>
   @media (min-width:60.01rem){.fab{display:none}}
   .toast{position:fixed;left:50%;bottom:calc(4rem + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);
       border-radius:.6rem;padding:.5rem .8rem;font-size:.8rem;z-index:50;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:90vw}
+  #doc .drop-here{box-shadow:0 2px 0 0 var(--accent,#6b74e0)}
+  #doc.dropping{outline:2px dashed var(--line);outline-offset:.5rem;border-radius:.4rem}
   .signed{font-size:.72rem;color:var(--dim);white-space:nowrap}
   .btn.ok{border-color:#1f4a2a;color:var(--green);background:#0d1f12}
   ol.decisions{margin:.3rem 0 .2rem;padding-left:1.3rem;font-size:.88rem}
@@ -203,6 +205,7 @@ const ideaPageHTML = `<!doctype html>
     <span class="signed" id="signed"></span>
     <button class="btn small" id="approve" title="sign the page off as it reads now">Looks good</button>
     <button class="btn ghost small" id="share">share link</button>
+    <label class="btn ghost small" id="picBtn" hidden title="put a picture or a video into the page (or drop one on it)">add picture<input type="file" id="picFile" accept="image/*,video/*" multiple hidden></label>
     <button class="btn ghost small" id="editBtn" hidden>edit page</button>
     <button class="btn primary" id="buildTop">Build it</button>
   </div>
@@ -613,7 +616,7 @@ const ideaPageHTML = `<!doctype html>
     if (guest) why = 'Highlight any words to comment on them, or say something about the whole page. The agent answers here, and fixes the page when you are right.';
     $('#tickets').hidden = guest; $('#build').hidden = !canBuild;
     $('#buildWhy').textContent = why;
-    $('#editBtn').hidden = !token;
+    $('#editBtn').hidden = !token; $('#picBtn').hidden = !token;
     renderSignoff(); renderDecisions(); renderMock();
     const ro = readOnly();
     $('#approve').hidden = ro; $('#general').hidden = ro;
@@ -677,6 +680,37 @@ const ideaPageHTML = `<!doctype html>
   }
   $('#build').onclick = build; $('#buildTop').onclick = build;
   $('#editBtn').onclick = () => { editing = !editing; document.body.classList.toggle('editing', editing); $('#editBtn').textContent = editing ? 'reading' : 'edit page'; if (editing) $('#md').value = doc.markdown || ''; };
+  // The owner drops a picture on the page: it lands at the end of the section
+  // under the pointer, kept with the page and named in its text.
+  const isMedia = f => /^(image|video)\//.test(f.type) && f.type !== 'image/svg+xml';
+  const dropBlocks = () => [...$('#doc').children];
+  const blockAt = y => { let hit = null; for (const b of dropBlocks()) { if (b.getBoundingClientRect().top <= y) hit = b; else break; } return hit; };
+  const headingOf = b => { for (let e = b; e; e = e.previousElementSibling) if (/^H[1-6]$/.test(e.tagName)) return e; return null; };
+  const sectionEnd = h => { if (!h) return dropBlocks().pop() || null; const depth = +h.tagName[1]; let last = h; for (let e = h.nextElementSibling; e && !(/^H[1-6]$/.test(e.tagName) && +e.tagName[1] <= depth); e = e.nextElementSibling) last = e; return last; };
+  const headingText = h => { const c = h.cloneNode(true); c.querySelectorAll('button, .btn').forEach(b => b.remove()); return c.textContent.trim(); };
+  const clearDrop = () => { $('#doc').classList.remove('dropping'); document.querySelectorAll('#doc .drop-here').forEach(e => e.classList.remove('drop-here')); };
+  async function addPictures(files, heading) {
+    const list = [...files].filter(isMedia);
+    if (!list.length) { toast('only pictures and videos go into the page'); return; }
+    for (const f of list) {
+      try {
+        if (f.size > 8 * 1024 * 1024) throw new Error(f.name + ' is over 8 MB');
+        const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('could not read ' + f.name)); r.readAsDataURL(f); });
+        const name = f.name && f.name !== 'image.png' ? f.name : 'picture-' + Date.now() + '.' + ((f.type.split('/')[1] || 'png').replace('jpeg', 'jpg'));
+        await api('/picture', { name, data, heading: heading || '', by: me() });
+        toast(heading ? 'in the page, under ' + heading : 'in the page, at the end');
+      } catch (e) { toast(e.message); }
+    }
+    await load();
+  }
+  const hasFiles = ev => !!token && !editing && [...((ev.dataTransfer || {}).types || [])].includes('Files');
+  $('#doc').addEventListener('dragover', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; clearDrop(); $('#doc').classList.add('dropping'); const end = sectionEnd(headingOf(blockAt(ev.clientY))); if (end) end.classList.add('drop-here'); });
+  $('#doc').addEventListener('dragleave', ev => { if (!$('#doc').contains(ev.relatedTarget)) clearDrop(); });
+  $('#doc').addEventListener('drop', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); const h = headingOf(blockAt(ev.clientY)); clearDrop(); addPictures(ev.dataTransfer.files, h && h.tagName !== 'H1' ? headingText(h) : ''); });
+  addEventListener('dragover', ev => { if (hasFiles(ev)) ev.preventDefault(); });
+  addEventListener('drop', ev => { if (hasFiles(ev)) ev.preventDefault(); });
+  $('#picFile').onchange = ev => { addPictures(ev.target.files, ''); ev.target.value = ''; };
+  addEventListener('paste', ev => { if (!token || editing || /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '')) return; const fs = [...((ev.clipboardData || {}).files || [])].filter(isMedia); if (fs.length) { ev.preventDefault(); addPictures(fs, ''); } });
   $('#cancelMd').onclick = () => { editing = false; document.body.classList.remove('editing'); $('#editBtn').textContent = 'edit page'; };
   $('#saveMd').onclick = async () => { try { await api('/edit', { markdown: $('#md').value }); editing = false; document.body.classList.remove('editing'); $('#editBtn').textContent = 'edit page'; await load(); toast('saved'); } catch (e) { toast(e.message); } };
 

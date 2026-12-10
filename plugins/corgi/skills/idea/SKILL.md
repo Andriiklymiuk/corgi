@@ -64,6 +64,10 @@ Closing: `corgi idea share <slug> --off`; a link that leaked: `--rotate` (a new 
 the old one stops working). Anyone with the link reads and comments, nothing more: no
 build, no send, no share, no file paths.
 
+A picture or a video for the page: `corgi idea picture <slug> <file> --after "<heading>"`
+copies it beside the page and adds the line that shows it, under that heading or at the
+end. Never paste an absolute path into the page; a link holder cannot open it.
+
 A page that is in the way but worth keeping: `corgi idea hide <slug>` takes it out of
 every list, on this laptop only; `--off` brings it back. `corgi idea list` groups pages
 by workspace, `--here` shows only the workspace you stand in, `--hidden` the hidden

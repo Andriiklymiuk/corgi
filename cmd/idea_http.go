@@ -35,6 +35,7 @@ const (
 //	POST /idea/<slug>/status             {id, status}
 //	POST /idea/<slug>/file               {name, type, data (base64)} -> an attachment to put on a comment
 //	GET  /idea/<slug>/file/<name>        the attachment
+//	POST /idea/<slug>/picture            {name, data (base64), text (alt), heading} -> the picture in the page (owner)
 //	POST /idea/<slug>/build              {workspace, slots, run}   dashboard token or paired device only
 //	POST /idea/<slug>/edit               {markdown}                 same
 //	POST /idea/<slug>/auto               {auto}                     same
@@ -263,7 +264,7 @@ func guestRefusal(w http.ResponseWriter, r *http.Request, id *idea.Idea, slug st
 }
 
 var ideaPostParts = map[string]bool{"comment": true, "reply": true, "status": true, "build": true, "edit": true, "auto": true,
-	"send": true, "set": true, "share": true, "approve": true, "decide": true, "delete": true}
+	"send": true, "set": true, "share": true, "approve": true, "decide": true, "delete": true, "picture": true}
 
 func ideaPart(w http.ResponseWriter, r *http.Request, req ideaPartRequest) {
 	dir, err := agentDir()
@@ -434,7 +435,7 @@ func ideaPerformers() map[string]func(ideaCall) ideaResult {
 	return map[string]func(ideaCall) ideaResult{
 		"comment": ideaDoComment, "reply": ideaDoReply, "status": ideaDoStatus, "file": ideaDoFile,
 		"share": ideaDoShare, "send": ideaDoSend, "build": ideaDoBuild, "edit": ideaDoEdit, "set": ideaDoSet,
-		"auto": ideaDoAuto, "approve": ideaDoApprove, "delete": ideaDoDelete, "decide": ideaDoDecide, "mock": ideaDoMock, "hide": ideaDoHide,
+		"auto": ideaDoAuto, "approve": ideaDoApprove, "delete": ideaDoDelete, "decide": ideaDoDecide, "mock": ideaDoMock, "hide": ideaDoHide, "picture": ideaDoPicture,
 	}
 }
 

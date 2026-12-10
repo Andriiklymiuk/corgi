@@ -86,6 +86,7 @@ notifyUrl (Telegram): corgi idea notify off keeps them quiet.
 * [corgi idea notify](corgi_idea_notify)	 - How comments, answers and page changes ring: each at once, one summary every few minutes, or not at all
 * [corgi idea open](corgi_idea_open)	 - The page in the browser, to read, highlight and comment; a markdown file becomes a page first, a folder an index of its pages
 * [corgi idea path](corgi_idea_path)	 - Where the page's markdown is, for an editor
+* [corgi idea picture](corgi_idea_picture)	 - Put pictures or videos into a page: copied beside it and named in its text
 * [corgi idea reopen](corgi_idea_reopen)	 - Open a comment again: the agent takes another look
 * [corgi idea resolve](corgi_idea_resolve)	 - Close a comment: it is settled
 * [corgi idea rm](corgi_idea_rm)	 - Remove the page, its comments and files (board tasks stay)
