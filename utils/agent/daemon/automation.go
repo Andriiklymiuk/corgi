@@ -77,8 +77,18 @@ func (d *Daemon) sessionOnPull(link string) (sessions.Session, bool) {
 	return sessions.Session{}, false
 }
 
+// pilot is the autopilot switched on for one pull request, if any.
+func (d *Daemon) pilot(link string) watch.Autopilot {
+	if link == "" {
+		return watch.Autopilot{}
+	}
+	row, _ := watch.LoadAutopilots(d.Dir).Get(link)
+	return row
+}
+
 func (d *Daemon) handOverEvent(ctx context.Context, spec WatchSpec, e watch.Event) bool {
 	on, _ := d.automation(spec)
+	on = on || d.pilot(watch.PullLinkOf(e)).Has(watch.PilotComments)
 	if !on || chatRunRefusal(spec, e) != "" {
 		return false
 	}
@@ -109,6 +119,11 @@ func (d *Daemon) handOverEvent(ctx context.Context, spec WatchSpec, e watch.Even
 
 func (d *Daemon) pullChanged(ctx context.Context, spec WatchSpec, ref, link string, was, now watch.PullStatus, known bool) {
 	handOver, autoMerge := d.automation(spec)
+	if d.PilotStep != nil && len(d.pilot(link).Steps) > 0 && now.State != "merged" && now.State != "closed" {
+		if !known || was.State != now.State || was.Checks != now.Checks || was.Review != now.Review {
+			d.PilotStep(ctx, spec.Workspace, link)
+		}
+	}
 	if link != "" {
 		d.checksChanged(ctx, spec, pullChange{ref: ref, link: link, was: was, now: now, known: known}, handOver)
 	}
@@ -119,6 +134,9 @@ func (d *Daemon) pullChanged(ctx context.Context, spec WatchSpec, ref, link stri
 			return
 		}
 		now = merged
+	}
+	if now.State == "merged" || now.State == "closed" {
+		_ = watch.LoadAutopilots(d.Dir).Drop(link)
 	}
 	if now.State == "merged" && (!known || was.State != "merged") {
 		d.tickLeft(spec, link, "merged", watch.LeftCI, watch.LeftMerge)

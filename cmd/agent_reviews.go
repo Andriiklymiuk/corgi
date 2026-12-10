@@ -130,6 +130,9 @@ func reviewChangeText(c reviewChange) string {
 	if c.Merge != nil {
 		fmt.Fprintf(&b, "lands as: %s  %s <- %s\n", watch.MergeVerb(c.Merge.Method), firstNonEmpty(c.Merge.Base, "base"), firstNonEmpty(c.Merge.Branch, "branch"))
 	}
+	if c.Autopilot != nil && c.Autopilot.On {
+		fmt.Fprintf(&b, "autopilot: %s\n", pilotLine(*c.Autopilot))
+	}
 	for _, o := range c.Open {
 		where := "on the pull request"
 		if o.Path != "" {
@@ -189,6 +192,16 @@ func runReviewCommand(cmd *cobra.Command, do, link string) {
 			req.Body, _ = f.GetString("body")
 		}
 	}
+	if f := cmd.Flags(); f.Lookup("steps") != nil {
+		req.Steps, _ = f.GetStringSlice("steps")
+		req.Off, _ = f.GetBool("off")
+		if merge, _ := f.GetBool("merge"); merge {
+			if len(req.Steps) == 0 {
+				req.Steps, _ = watch.CleanPilotSteps(nil)
+			}
+			req.Steps = append(req.Steps, watch.PilotMerge)
+		}
+	}
 	if f := cmd.Flags(); f.Lookup("method") != nil {
 		req.Method, _ = f.GetString("method")
 		req.WhenGreen, _ = f.GetBool("when-green")
@@ -242,6 +255,60 @@ merge commit, else a rebase; on GitLab the project's squash setting decides.
 		runReviewCommand(cmd, "merge", args[0])
 		if wait, _ := cmd.Flags().GetBool("wait"); wait {
 			waitUntilMerged(args[0])
+		}
+	},
+}
+
+func pilotLine(p reviewPilot) string {
+	var on []string
+	for _, o := range p.Options {
+		if o.On {
+			on = append(on, strings.ToLower(o.Label))
+		}
+	}
+	line := strings.Join(on, ", ")
+	if p.Last != "" {
+		line += " · last: " + p.Last
+	}
+	return line
+}
+
+var agentReviewsAutopilotCmd = &cobra.Command{
+	Use:   "autopilot [url]",
+	Short: "Let corgi carry a pull request of yours: fix red checks, conflicts and comments, keep it up to date, merge when ready",
+	Long: `Autopilot is a switch on one pull request of yours. While it is on, corgi
+takes the steps you gave it without being asked: the work goes to the session
+on that branch, or to a new one.
+
+  corgi agent reviews autopilot                      the pull requests it is on
+  corgi agent reviews autopilot <url>                checks, conflicts, comments, update
+  corgi agent reviews autopilot <url> --merge        the same, and merge when ready
+  corgi agent reviews autopilot <url> --steps checks,merge
+  corgi agent reviews autopilot <url> --off
+
+Steps: checks, conflicts, comments, update, ready, merge, or all. It never
+merges unless merge is one of them, and it turns itself off once the pull
+request is merged or closed.`,
+	Args: cobra.MaximumNArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		if len(args) == 1 {
+			runReviewCommand(cmd, "autopilot", args[0])
+			return
+		}
+		rows := watch.LoadAutopilots(mustAgentDir()).List()
+		if utils.JSONOutput {
+			utils.PrintJSON(map[string]any{"autopilots": rows})
+			return
+		}
+		if len(rows) == 0 {
+			fmt.Println("autopilot is on no pull request - corgi agent reviews autopilot <url>")
+			return
+		}
+		for _, r := range rows {
+			fmt.Printf("%s  %s\n", r.Link, strings.Join(r.Steps, ", "))
+			if r.Last != "" {
+				fmt.Printf("  last: %s\n", r.Last)
+			}
 		}
 	},
 }
@@ -377,7 +444,10 @@ func init() {
 	agentReviewsMergeCmd.Flags().Bool("wait", false, "Stay until the pull request is merged")
 	agentReviewsMergeCmd.Flags().Bool("plan", false, "Say how it would land and what stands in the way; merge nothing")
 	agentReviewsMergeCmd.Flags().String("head", "", "The commit you read; refuses when the pull request moved on")
-	for _, c := range []*cobra.Command{agentReviewsSendCmd, agentReviewsFixCmd, agentReviewsFixAllCmd, agentReviewsMergeCmd, agentReviewsUpdateCmd} {
+	agentReviewsAutopilotCmd.Flags().StringSlice("steps", nil, "checks, conflicts, comments, update, ready, merge, or all")
+	agentReviewsAutopilotCmd.Flags().Bool("merge", false, "Also merge when it is ready")
+	agentReviewsAutopilotCmd.Flags().Bool("off", false, "Turn the autopilot off")
+	for _, c := range []*cobra.Command{agentReviewsSendCmd, agentReviewsFixCmd, agentReviewsFixAllCmd, agentReviewsMergeCmd, agentReviewsUpdateCmd, agentReviewsAutopilotCmd} {
 		c.Flags().String("from", "", "Which app sends it")
 		_ = c.Flags().MarkHidden("from")
 		agentReviewsCmd.AddCommand(c)

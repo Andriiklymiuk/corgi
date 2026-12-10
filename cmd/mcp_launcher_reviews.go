@@ -50,6 +50,8 @@ type reviewChange struct {
 	Threads []watch.ReviewThread `json:"threads"`
 	// Merge is how a pull request of yours would land, while it is open.
 	Merge *watch.MergePlan `json:"merge,omitempty"`
+	// Autopilot is the switch on a pull request of yours, while it is open.
+	Autopilot *reviewPilot `json:"autopilot,omitempty"`
 }
 
 func (c reviewChange) openWork() watch.OpenWork {
@@ -457,6 +459,9 @@ func reviewChangeFor(ctx context.Context, dir, link string, fresh bool) (reviewC
 	if plan != nil && change.State != "merged" && change.State != "closed" {
 		out.Merge = plan
 	}
+	if known && row.Mine && change.State != "merged" && change.State != "closed" {
+		out.Autopilot = reviewPilotFor(dir, link)
+	}
 	if out.Threads == nil {
 		out.Threads = []watch.ReviewThread{}
 	}
@@ -542,6 +547,9 @@ type reviewRequest struct {
 	// rule); WhenGreen leaves it to the forge once the checks pass.
 	Method    string `json:"method"`
 	WhenGreen bool   `json:"whenGreen"`
+	// autopilot: the steps to take unasked; Off turns it off.
+	Steps []string `json:"steps"`
+	Off   bool     `json:"off"`
 }
 
 func launchReviewsHandler(w http.ResponseWriter, r *http.Request) {
@@ -650,6 +658,8 @@ func runReviewAction(ctx context.Context, dir string, req reviewRequest, from st
 		}
 		said := map[string]string{watch.MergeDoneMerged: "merged", watch.MergeDoneQueued: "merges when the checks pass"}[done.State]
 		return map[string]any{"done": said, "state": done.State, "method": done.Method, "sha": done.SHA, "url": link}, http.StatusOK, ""
+	case "autopilot":
+		return reviewAutopilot(ctx, dir, row, req, from)
 	case "update":
 		if !row.Mine {
 			return nil, http.StatusBadRequest, "not a pull request of yours"
@@ -660,7 +670,7 @@ func runReviewAction(ctx context.Context, dir string, req reviewRequest, from st
 		forgetReview(link)
 		return map[string]any{"done": "branch updated", "url": link}, http.StatusOK, ""
 	}
-	return nil, http.StatusBadRequest, "do is send, reply, resolve, fix, fix-all, merge or update"
+	return nil, http.StatusBadRequest, "do is send, reply, resolve, fix, fix-all, merge, update or autopilot"
 }
 
 func reviewFix(dir string, row watch.ReviewRow, req reviewRequest, from string) (map[string]any, int, string) {
@@ -721,14 +731,18 @@ func reviewFixAll(ctx context.Context, dir string, row watch.ReviewRow, from str
 		return nil, http.StatusInternalServerError, err.Error()
 	}
 	forgetReview(row.Link)
+	noteFixAllSent(row.Link)
+	daemon.Nudge(info)
+	return map[string]any{"ok": true, "action": cmd.Action, "done": done}, http.StatusOK, ""
+}
+
+func noteFixAllSent(link string) {
 	reviewCache.mu.Lock()
+	defer reviewCache.mu.Unlock()
 	if reviewCache.fixAllAt == nil {
 		reviewCache.fixAllAt = map[string]time.Time{}
 	}
-	reviewCache.fixAllAt[row.Link] = time.Now()
-	reviewCache.mu.Unlock()
-	daemon.Nudge(info)
-	return map[string]any{"ok": true, "action": cmd.Action, "done": done}, http.StatusOK, ""
+	reviewCache.fixAllAt[link] = time.Now()
 }
 
 func justSentFixAll(link string) bool {

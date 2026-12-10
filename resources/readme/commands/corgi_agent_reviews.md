@@ -67,6 +67,7 @@ corgi agent reviews [url] [flags]
 ### SEE ALSO
 
 * [corgi agent](corgi_agent)	 - Keep Claude Code Remote Control running for your corgi workspaces
+* [corgi agent reviews autopilot](corgi_agent_reviews_autopilot)	 - Let corgi carry a pull request of yours: fix red checks, conflicts and comments, keep it up to date, merge when ready
 * [corgi agent reviews fix](corgi_agent_reviews_fix)	 - Hand your notes to the live session on that pull request, as its next prompt
 * [corgi agent reviews fix-all](corgi_agent_reviews_fix-all)	 - Hand everything open on a pull request of yours to an agent: comments, failed checks, conflicts
 * [corgi agent reviews merge](corgi_agent_reviews_merge)	 - Merge a pull request of yours the way its repository's rules say: squash where it is allowed

@@ -221,6 +221,7 @@ func wireTrackers(d *daemon.Daemon, dir string) {
 	d.Chat = func(ctx context.Context, workspaceID string, target watch.SlackTarget, text, emoji string) error {
 		return postToChat(ctx, dir, workspaceID, target, text, emoji)
 	}
+	d.PilotStep = func(ctx context.Context, _, link string) { pilotStepFor(ctx, dir, link) }
 	d.MergePull = func(ctx context.Context, workspaceID, link string) error {
 		return watch.MergePR(ctx, watch.LoadSecretsFor(dir, workspaceID), link)
 	}
