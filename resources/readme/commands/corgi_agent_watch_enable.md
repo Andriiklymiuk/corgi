@@ -75,6 +75,7 @@ corgi agent watch enable [flags]
       --silent                                Nothing about this workspace's watch rings - no toast, no phone push: fixes run, the inbox and the kanban fill, and you look when you like (--silent=false to ring again)
       --slots int                             How many unattended runs may go at once in this workspace (1 to 8); above 1 turns on --isolate so each has worktrees of its own (default 1)
       --states string                         Only issues in one of these states, e.g. Todo,Backlog
+      --teams-review-channel strings          Teams channels where review cards are posted, as the link of the channel: an approved pull request gets its check mark there (repeatable; needs corgi agent watch auth teams)
       --tracker string                        linear or jira (default: whichever has a token)
       --trust strings                         Colleagues whose Slack mention may start an unattended run - the person who WROTE the message, e.g. @teammate (repeatable). Empty means nobody: a mention only rings
       --workspace string                      Workspace id to change; omitted means the one you are in

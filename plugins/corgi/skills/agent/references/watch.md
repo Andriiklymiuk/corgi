@@ -47,6 +47,24 @@ corgi agent chat post "Fixed" --reply https://github.com/acme/api/pull/12   # on
 corgi agent watch enable --action fix --auto-for reviews --approve --trust @teammate   # reviews run on their own; only --trust people may start one from a mention
 ```
 
+**Teams.** A review card in a Teams channel gets the same ✅, and nothing
+else: corgi posts no text there and reads the channel only to find the card.
+The channel is stored in the user-level agent config, never in the repository.
+
+```bash
+corgi agent watch auth teams --client <application id> --tenant <tenant id>   # the person runs this and types the code on Microsoft's page
+corgi agent watch enable --teams-review-channel "<link of the channel>"        # Copy link to channel in Teams; repeatable
+corgi agent chat react https://gitlab.com/acme/api/-/merge_requests/12 white_check_mark   # the newest card naming that PR, last 200 posts
+corgi agent chat react "<link of the Teams message>" white_check_mark         # Copy link on the post; needs no channel read
+```
+
+The application is one the organization registered in Entra: public client
+flows on, delegated `ChannelMessage.Send` (the reaction) and
+`ChannelMessage.Read.All` (find the card; needs an admin's consent in most
+tenants). `--send-only` signs in without the read permission, and a reaction
+then wants the link of the message. A PR link goes to Slack first when a
+Slack review post names it.
+
 **Unattended.** `corgi agent watch enable --auto` is `--action fix --prs
 --comments`: it works on what arrives instead of only telling you. Draft PRs
 only, never a merge, one run at a time per ticket, at most 3/hour and 10/day,

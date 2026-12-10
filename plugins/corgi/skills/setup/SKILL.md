@@ -153,6 +153,7 @@ Say it as a menu and take whatever they name:
 > - **Linear** or **Jira** - new tickets assigned to you, new comments on them
 > - **GitHub** or **GitLab** - reviews and comments on your pull requests, requests to review someone else's, red builds
 > - **Slack** - someone naming you or writing to you directly; a channel you want every message of; a code-review channel where pull requests get posted
+> - **Teams** - a check mark on the review card in your code-review channel once you approve the pull request (nothing is read into the inbox from Teams)
 >
 > Which do you use? I only need a token for the ones you name.
 
@@ -167,6 +168,7 @@ never into the chat:
 | Jira Cloud | id.atlassian.com → Security → API tokens → **Create API token**, the plain one. Not "create with scopes": corgi authenticates with Basic auth (email + token), which a scoped bearer token is not. Plus the site URL and the login email | `corgi agent watch auth jira --url https://you.atlassian.net --email me@x.io --token YOUR_API_KEY`, or the matching environment variable (`corgi agent watch auth --help` lists them) |
 | GitHub | `gh auth login` is enough (the watch reads the notifications feed through it); or a fine-grained PAT with Notifications read | nothing, or `corgi agent watch auth github --token YOUR_API_KEY` |
 | Slack | api.slack.com/apps → your app → OAuth & Permissions → **User Token Scopes**: `search:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`, `channels:read`, `groups:read`, `im:read`, `mpim:read`, `users:read`, `chat:write`, `reactions:write` → Install to workspace → copy the **User OAuth Token** (`xoxp-`). A bot token (`xoxb-`, scopes `chat:write`, `reactions:write`, `chat:write.public`) is optional and only changes whose name a reply carries | `corgi agent watch auth slack --token YOUR_API_KEY [--bot YOUR_API_KEY]`, or the matching environment variable (`corgi agent watch auth --help` lists them) |
+| Teams | no token to paste. The organization registers an application in Entra (public client flows on, delegated `ChannelMessage.Send` and `ChannelMessage.Read.All`); the person needs its application id and the tenant id, usually from IT | `corgi agent watch auth teams --client APPLICATION_ID --tenant TENANT_ID` - it prints a code, the person types it on Microsoft's page. Read permission refused → add `--send-only` |
 | GitLab | Preferences → Access tokens → **legacy** token, scope `read_api` only. A fine-grained token is scoped to groups and projects; corgi reads `/api/v4/todos`, which belongs to the user and sits outside that scoping. Self-hosted needs the URL | `corgi agent watch auth gitlab --token YOUR_API_KEY --url https://gitlab.example.com`, or the matching environment variable (`corgi agent watch auth --help` lists them) |
 
 Those are the machine-wide tokens: every watched workspace falls back to
@@ -210,6 +212,19 @@ channel's membership.
 corgi agent watch enable --mentions --trust @teammate
 corgi agent watch enable --review-channel '#code-review' --action fix --auto-for reviews
 ```
+
+For Teams, ask one thing: **"Which channel gets the review cards?"** - the
+person pastes the link from **Copy link to channel**, never a channel name:
+
+```bash
+corgi agent watch enable --teams-review-channel "https://teams.microsoft.com/l/channel/…"
+```
+
+The person runs `corgi agent watch auth teams` themselves: the sign-in waits
+for a code typed in a browser, which a session cannot do. No application id
+yet → stop there and say what to ask IT for; never borrow another
+application's id. With `--send-only` the check mark needs the link of the
+message, so say that it is then a manual step per review.
 
 **Always set `--project` and `--repos`.** They are what routes an event to a
 workspace - an issue by its key prefix, a PR by its repo. With neither, an

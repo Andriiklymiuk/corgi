@@ -45,7 +45,7 @@ func chatVoice(as string, def *slackDefaults) string {
 
 type reviewPostFinder func(ref string) (watch.ChannelPost, bool)
 
-const replyForms = "a slack event key (slack:<channel>:<ts>), the link of the message, or the link of a pull request announced in the review channel"
+const replyForms = "a slack event key (slack:<channel>:<ts>), the link of the message (Slack, or Teams for a reaction), or the link of a pull request announced in the review channel"
 
 func replyTarget(key string, state *watch.State, find reviewPostFinder) (channel, thread string, err error) {
 	if ref := watch.PullRef(key); ref != "" {
@@ -131,6 +131,9 @@ func sendChat(req chatRequest) (watch.SlackPosted, error) {
 
 	find := func(ref string) (watch.ChannelPost, bool) {
 		return watch.NewestChannelPostNaming(dir, req.Workspace, ref)
+	}
+	if handled, err := reactInTeams(dir, req, find); handled {
+		return posted, err
 	}
 	target, err := chatTarget(req, state, slackDefaultsFor(dir, req.Workspace), find)
 	if err != nil {
@@ -226,6 +229,7 @@ be taken back, so it is never the accidental default.
   corgi agent chat post "on it" --reply slack:C0RE:1726000400.000100
   corgi agent chat post "Fixed" --reply https://github.com/acme/api/pull/5
   corgi agent chat react slack:C0RE:1726000400.000100 white_check_mark
+  corgi agent chat react https://github.com/acme/api/pull/5 white_check_mark
   corgi agent chat edit https://acme.slack.com/archives/C0RE/p1726000400000100 "on it - PR is up"`,
 }
 
@@ -251,7 +255,17 @@ var agentChatPostCmd = &cobra.Command{
 var agentChatReactCmd = &cobra.Command{
 	Use:   "react <event key> <emoji>",
 	Short: "Put one emoji on the message an event names",
-	Args:  cobra.ExactArgs(2),
+	Long: `The message is named by a Slack event key, by its link, or by the link of
+a pull request announced in the review channel.
+
+Teams: with corgi agent watch enable --teams-review-channel <channel link>
+and corgi agent watch auth teams done, a pull request link finds the post that
+names it in that channel, and the link of a Teams message names the post
+itself. Teams takes a reaction only; nothing is posted there.
+
+  corgi agent chat react https://gitlab.com/acme/api/-/merge_requests/5 white_check_mark
+  corgi agent chat react "https://teams.microsoft.com/l/message/19%3Aabc%40thread.tacv2/1726000400000?groupId=11111111-2222-3333-4444-555555555555" white_check_mark`,
+	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		as, _ := cmd.Flags().GetString("as")
 		ws, _ := cmd.Flags().GetString("workspace")

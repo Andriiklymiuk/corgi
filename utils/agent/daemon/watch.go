@@ -59,6 +59,7 @@ type WatchSpec struct {
 	Repos           []string
 	Rules           watch.Rules
 	Chat            *config.SlackWatch
+	TeamsReview     []string
 	Sources         []watch.Source
 	Skipped         []string
 	Interval        time.Duration

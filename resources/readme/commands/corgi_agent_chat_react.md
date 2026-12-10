@@ -4,6 +4,19 @@
 
 Put one emoji on the message an event names
 
+### Synopsis
+
+The message is named by a Slack event key, by its link, or by the link of
+a pull request announced in the review channel.
+
+Teams: with corgi agent watch enable --teams-review-channel `<channel` link>
+and corgi agent watch auth teams done, a pull request link finds the post that
+names it in that channel, and the link of a Teams message names the post
+itself. Teams takes a reaction only; nothing is posted there.
+
+  corgi agent chat react https://gitlab.com/acme/api/-/merge_requests/5 white_check_mark
+  corgi agent chat react "https://teams.microsoft.com/l/message/19%3Aabc%40thread.tacv2/1726000400000?groupId=11111111-2222-3333-4444-555555555555" white_check_mark
+
 ```
 corgi agent chat react <event key> <emoji> [flags]
 ```

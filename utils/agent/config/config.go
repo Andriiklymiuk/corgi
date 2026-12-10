@@ -227,6 +227,11 @@ func Resolve(id string, repo *RepoConfig, user *UserConfig) Resolved {
 
 type ChatConfig struct {
 	Slack *SlackWatch `yaml:"slack,omitempty"`
+	Teams *TeamsWatch `yaml:"teams,omitempty"`
+}
+
+type TeamsWatch struct {
+	ReviewChannels []string `yaml:"reviewChannels,omitempty"`
 }
 
 type SlackWatch struct {

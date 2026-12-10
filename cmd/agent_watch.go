@@ -31,14 +31,15 @@ import (
 )
 
 const (
-	nightShiftFlag    = "night-shift"
-	postToFlag        = "post-to"
-	replyAsFlag       = "reply-as"
-	reviewChannelFlag = "review-channel"
-	reviewRepliesFlag = "review-replies"
-	reviewSkipFlag    = "review-skip"
-	runDBFlag         = "run-db"
-	sentryProjectFlag = "sentry-project"
+	nightShiftFlag         = "night-shift"
+	postToFlag             = "post-to"
+	replyAsFlag            = "reply-as"
+	reviewChannelFlag      = "review-channel"
+	teamsReviewChannelFlag = "teams-review-channel"
+	reviewRepliesFlag      = "review-replies"
+	reviewSkipFlag         = "review-skip"
+	runDBFlag              = "run-db"
+	sentryProjectFlag      = "sentry-project"
 )
 
 const (
@@ -824,7 +825,7 @@ func hookInstallWord(r watch.HookInstall) string {
 }
 
 var agentWatchAuthCmd = &cobra.Command{
-	Use:   "auth <linear|jira|github|gitlab|slack|sentry>",
+	Use:   "auth <linear|jira|github|gitlab|slack|teams|sentry>",
 	Short: "Store a token for a source, for the machine or for one workspace",
 	Long: `Without --local the token is the machine-wide one every watched
 workspace falls back to. With --local (run inside the workspace) or
@@ -840,7 +841,14 @@ LINEAR_API_KEY, JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN, GITHUB_TOKEN,
 GITLAB_TOKEN, GITLAB_URL, SLACK_USER_TOKEN, SLACK_BOT_TOKEN,
 SENTRY_AUTH_TOKEN, SENTRY_URL.
 
+Teams has no token to paste: it signs in with a code you type on Microsoft's
+page, as an application your organization registered (public client flows
+on, delegated ChannelMessage.Send and ChannelMessage.Read.All). --send-only
+leaves the read permission out when it needs an admin; a reaction then wants
+the link of the message.
+
   corgi agent watch auth jira --token xxx --url https://acme.atlassian.net --email me@acme.com --local
+  corgi agent watch auth teams --client 11111111-2222-3333-4444-555555555555 --tenant acme.onmicrosoft.com
   corgi agent watch auth linear --clear --local`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -885,6 +893,21 @@ SENTRY_AUTH_TOKEN, SENTRY_URL.
 			if url != "" || drop {
 				secrets.SentryURL = url
 			}
+		case "teams":
+			secrets.TeamsTenant, secrets.TeamsClient, secrets.TeamsRefresh = "", "", ""
+			if drop {
+				break
+			}
+			login := watch.TeamsLogin{}
+			login.Client, _ = flags.GetString("client")
+			login.Tenant, _ = flags.GetString("tenant")
+			sendOnly, _ := flags.GetBool("send-only")
+			signed, err := teamsSignIn(cmd.Context(), login, sendOnly)
+			if err != nil {
+				return err
+			}
+			secrets.TeamsTenant, secrets.TeamsClient, secrets.TeamsRefresh = login.Tenant, login.Client, signed.Refresh
+			token = signed.Refresh
 		case "slack":
 			if drop {
 				secrets.SlackUser, secrets.SlackBot = "", ""
@@ -965,17 +988,47 @@ func withoutSource(list []string, drop string) []string {
 	return out
 }
 
-func chatFromFlags(flags *pflag.FlagSet, current *config.ChatConfig) (*config.ChatConfig, error) {
-	touched := false
-	for _, n := range []string{"mentions", "channel", reviewChannelFlag, "trust", postToFlag, replyAsFlag, reviewRepliesFlag, reviewSkipFlag} {
-		if flags.Changed(n) {
-			touched = true
+func teamsFromFlags(flags *pflag.FlagSet, current *config.ChatConfig) (*config.TeamsWatch, error) {
+	if !flags.Changed(teamsReviewChannelFlag) {
+		if current == nil {
+			return nil, nil
+		}
+		return current.Teams, nil
+	}
+	links, _ := flags.GetStringSlice(teamsReviewChannelFlag)
+	for _, link := range links {
+		if _, ok := watch.ParseTeamsChannel(link); !ok {
+			return nil, fmt.Errorf("--%s wants the link of the channel (Copy link to channel in Teams), got %q", teamsReviewChannelFlag, link)
 		}
 	}
-	if !touched {
+	if len(links) == 0 {
 		return nil, nil
 	}
-	out := &config.ChatConfig{Slack: &config.SlackWatch{}}
+	return &config.TeamsWatch{ReviewChannels: links}, nil
+}
+
+func chatFromFlags(flags *pflag.FlagSet, current *config.ChatConfig) (*config.ChatConfig, error) {
+	slackTouched := false
+	for _, n := range []string{"mentions", "channel", reviewChannelFlag, "trust", postToFlag, replyAsFlag, reviewRepliesFlag, reviewSkipFlag} {
+		if flags.Changed(n) {
+			slackTouched = true
+		}
+	}
+	if !slackTouched && !flags.Changed(teamsReviewChannelFlag) {
+		return nil, nil
+	}
+	teams, err := teamsFromFlags(flags, current)
+	if err != nil {
+		return nil, err
+	}
+	if !slackTouched {
+		out := &config.ChatConfig{Teams: teams}
+		if current != nil {
+			out.Slack = current.Slack
+		}
+		return out, nil
+	}
+	out := &config.ChatConfig{Slack: &config.SlackWatch{}, Teams: teams}
 	if current != nil && current.Slack != nil {
 		copied := *current.Slack
 		out.Slack = &copied
@@ -1179,6 +1232,9 @@ func watchSpecOf(dir string, w workspace.Workspace, resolved config.Resolved) (d
 		if len(wc.Chat.Slack.ReviewChannels) > 0 {
 			spec.Rules.Reviews = true
 		}
+	}
+	if wc.Chat != nil && wc.Chat.Teams != nil {
+		spec.TeamsReview = wc.Chat.Teams.ReviewChannels
 	}
 	spec.Skipped = spec.Rules.DeadSources()
 	if wc.Chat == nil || wc.Chat.Slack == nil {
@@ -1643,6 +1699,7 @@ func init() {
 	f.String("from", "", "Only comments and reviews from these people (comma separated); empty is anyone")
 	f.Bool("mentions", false, "Ring when someone names you in Slack or writes to you directly (needs corgi agent watch auth slack)")
 	f.StringSlice("channel", nil, "Slack channels every message of which is news, e.g. #incidents (repeatable)")
+	f.StringSlice(teamsReviewChannelFlag, nil, "Teams channels where review cards are posted, as the link of the channel: an approved pull request gets its check mark there (repeatable; needs corgi agent watch auth teams)")
 	f.StringSlice(reviewChannelFlag, nil, "Slack channels where pull requests are posted for review: a post with links is one review, answered in its thread (repeatable)")
 	f.Bool(reviewRepliesFlag, false, "In a review channel, answer a post the way a teammate does: one word in its thread - Approved with a check mark on the post, Some comments, and Fixed under my own post once its comments are fixed. A reply that says fixed gets a second look. A post that names only watched repos needs no --trust. The words live under chat.slack.review in the config")
 	f.StringSlice(reviewSkipFlag, nil, "Repos a review channel post may name that are left to their owner, as owner/repo (repeatable); turns --review-replies on")
@@ -1668,6 +1725,9 @@ func init() {
 	a.String("url", "", "Jira site (https://you.atlassian.net) or self-hosted GitLab URL")
 	a.String("email", "", "Jira account email")
 	a.String("bot", "", "Slack bot token (xoxb-…), so replies come from the app rather than from you")
+	a.String("client", "", "Teams: application (client) id of the app registration to sign in as")
+	a.String("tenant", "", "Teams: tenant id or domain (default: any work account)")
+	a.Bool("send-only", false, "Teams: ask for the send permission only, when reading channels needs an admin")
 	a.String("me", "", "Your login or id on the service, for webhooks before the first poll")
 	a.Bool("local", false, "Store for the workspace you are in, not the machine")
 	a.String("workspace", "", "Store for this workspace id, from anywhere")

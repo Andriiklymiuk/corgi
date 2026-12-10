@@ -20,11 +20,18 @@ LINEAR_API_KEY, JIRA_URL, JIRA_EMAIL, JIRA_API_TOKEN, GITHUB_TOKEN,
 GITLAB_TOKEN, GITLAB_URL, SLACK_USER_TOKEN, SLACK_BOT_TOKEN,
 SENTRY_AUTH_TOKEN, SENTRY_URL.
 
+Teams has no token to paste: it signs in with a code you type on Microsoft's
+page, as an application your organization registered (public client flows
+on, delegated ChannelMessage.Send and ChannelMessage.Read.All). --send-only
+leaves the read permission out when it needs an admin; a reaction then wants
+the link of the message.
+
   corgi agent watch auth jira --token xxx --url https://acme.atlassian.net --email me@acme.com --local
+  corgi agent watch auth teams --client 11111111-2222-3333-4444-555555555555 --tenant acme.onmicrosoft.com
   corgi agent watch auth linear --clear --local
 
 ```
-corgi agent watch auth <linear|jira|github|gitlab|slack|sentry> [flags]
+corgi agent watch auth <linear|jira|github|gitlab|slack|teams|sentry> [flags]
 ```
 
 ### Options
@@ -32,10 +39,13 @@ corgi agent watch auth <linear|jira|github|gitlab|slack|sentry> [flags]
 ```
       --bot string         Slack bot token (xoxb-…), so replies come from the app rather than from you
       --clear              Remove the token instead of setting one
+      --client string      Teams: application (client) id of the app registration to sign in as
       --email string       Jira account email
   -h, --help               help for auth
       --local              Store for the workspace you are in, not the machine
       --me string          Your login or id on the service, for webhooks before the first poll
+      --send-only          Teams: ask for the send permission only, when reading channels needs an admin
+      --tenant string      Teams: tenant id or domain (default: any work account)
       --token string       API token
       --url string         Jira site (https://you.atlassian.net) or self-hosted GitLab URL
       --workspace string   Store for this workspace id, from anywhere

@@ -769,19 +769,22 @@ func (w *Watch) logf(format string, a ...any) {
 }
 
 type Secrets struct {
-	Linear     string `json:"linear,omitempty"`
-	JiraURL    string `json:"jiraUrl,omitempty"`
-	JiraEmail  string `json:"jiraEmail,omitempty"`
-	JiraToken  string `json:"jiraToken,omitempty"`
-	GitHub     string `json:"github,omitempty"`
-	GitLab     string `json:"gitlab,omitempty"`
-	GitLabURL  string `json:"gitlabUrl,omitempty"`
-	SlackUser  string `json:"slackUser,omitempty"`
-	SlackBot   string `json:"slackBot,omitempty"`
-	Sentry     string `json:"sentry,omitempty"`
-	SentryURL  string `json:"sentryUrl,omitempty"`
-	HookSecret string `json:"hookSecret,omitempty"`
-	Me         string `json:"me,omitempty"`
+	Linear       string `json:"linear,omitempty"`
+	JiraURL      string `json:"jiraUrl,omitempty"`
+	JiraEmail    string `json:"jiraEmail,omitempty"`
+	JiraToken    string `json:"jiraToken,omitempty"`
+	GitHub       string `json:"github,omitempty"`
+	GitLab       string `json:"gitlab,omitempty"`
+	GitLabURL    string `json:"gitlabUrl,omitempty"`
+	SlackUser    string `json:"slackUser,omitempty"`
+	SlackBot     string `json:"slackBot,omitempty"`
+	TeamsTenant  string `json:"teamsTenant,omitempty"`
+	TeamsClient  string `json:"teamsClient,omitempty"`
+	TeamsRefresh string `json:"teamsRefresh,omitempty"`
+	Sentry       string `json:"sentry,omitempty"`
+	SentryURL    string `json:"sentryUrl,omitempty"`
+	HookSecret   string `json:"hookSecret,omitempty"`
+	Me           string `json:"me,omitempty"`
 }
 
 type secretsFile struct {
@@ -824,6 +827,8 @@ func LoadSecretsFor(agentDir, workspace string) Secrets {
 	return overlaySecrets(LoadSecrets(agentDir), WorkspaceSecrets(agentDir, workspace))
 }
 
+func MachineSecrets(agentDir string) Secrets { return readSecretsFile(agentDir).Secrets }
+
 func WorkspaceSecrets(agentDir, workspace string) Secrets {
 	return readSecretsFile(agentDir).Workspaces[workspace]
 }
@@ -854,6 +859,9 @@ func overlaySecrets(base, over Secrets) Secrets {
 	pick(&base.GitLabURL, over.GitLabURL)
 	pick(&base.SlackUser, over.SlackUser)
 	pick(&base.SlackBot, over.SlackBot)
+	if strings.TrimSpace(over.TeamsRefresh) != "" {
+		base.TeamsTenant, base.TeamsClient, base.TeamsRefresh = over.TeamsTenant, over.TeamsClient, over.TeamsRefresh
+	}
 	pick(&base.Me, over.Me)
 	return base
 }
