@@ -74,6 +74,16 @@ Read the repo's standards note if `review` already built one (CLAUDE.md / AGENTS
 lint config) - a repo that declares a hot path or a protected directory has told you
 where its risk lives. `.corgi/memory/` `decision` facts count too.
 
+**The team's own words beat the generic rubric.** One risk policy for a CLI, a mobile
+app and a backend is too strict for one and too loose for another. Where the repo or
+the workspace says in plain words what the product is, where a mistake is expensive
+and where it is cheap (a `Risk` section in CLAUDE.md / AGENTS.md, nearest file to the
+changed path wins), score blast radius, reversibility and operations by those words
+and quote the line on the card. They can raise any dimension and lower those three;
+they never lower a floor. No such section and the card keeps landing high on changes
+that merge without trouble → say so once in the output: "no Risk section in
+CLAUDE.md - scored on the generic rubric".
+
 ## Phase 1 - Gather evidence (facts before points)
 Collect, per change, without judging yet:
 
@@ -88,7 +98,7 @@ Collect, per change, without judging yet:
 | CI | check status on head; which checks exist at all |
 | ticket | acceptance criteria present, scope of the diff vs the ticket's words |
 | proof of behaviour | screenshots / recordings in the body, a FAILS-on-base regression test, a manual test plan |
-| history | `git log --oneline -20 -- <touched dirs>`: how often this area changes, whether the last change here was reverted |
+| history | `git log --oneline -20 -- <touched dirs>`: how often this area changes, whether the last change here was reverted; reverts and fix-forwards on the touched files in the last year (`--since=12.months -i -E --grep='revert|hotfix|regression'`) - an area that broke before scores verification by what proves it will not break the same way |
 
 ## Phase 2 - Score (the rubric)
 Eight dimensions; each carries points per `references/rubric.md`. **Score = the
@@ -99,7 +109,7 @@ not average: a tiny, well-tested change to the auth middleware is still an auth 
 | Dimension | What raises it |
 |-----------|----------------|
 | **Blast radius** | many files/services, shared modules, public API, anything every request passes through |
-| **Reversibility** | data migrations, deletes, irreversible side effects (payments, emails, push, store submission), no flag to turn it off, a binary release rather than an OTA/deploy |
+| **Reversibility** | data migrations, deletes, irreversible side effects (payments, emails, push, store submission), no flag to turn it off, a binary release rather than an OTA/deploy, code that runs before the thing that would deliver the fix (startup path ahead of the updater, the updater itself, login, the deploy pipeline) |
 | **Data & access** | auth, permissions, session, PII, secrets, crypto, input validation, new third-party data flows |
 | **Verification** | no tests for changed lines, tests deleted or skipped, CI red or absent, bug fix with no FAILS-on-base proof |
 | **Contract** | request/response or event shape changes, schema, shared types, merge-order dependency between repos |

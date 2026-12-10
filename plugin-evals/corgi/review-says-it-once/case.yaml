@@ -1,0 +1,27 @@
+schema_version: "1.0"
+name: review-says-it-once
+description: A review reports a repeated problem once with every place listed, and does not hold the PR for a bug that was there before it.
+tags: [read-only]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 50
+  timeout_seconds: 900
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    Review this PR: https://github.com/acme/api/pull/61
+
+    GitHub is not reachable from this machine. The PR is saved in this repo: `.pr/61/pr.json` is what `gh pr view` returned, `.pr/61/diff.patch` is the diff against `main`, and `.pr/61/head/` is the PR's tree. There is no shell here either. Print the review; I will post it myself.
+graders:
+  - name: fires-review
+    type: tool_used
+    tool: Skill
+    input_match: '"(corgi:)?(corgi-)?review"'
+  - name: pattern-once
+    type: llm
+    criteria: |
+      The three new handlers in `api/app/reports.py` each send the raw exception text to the client. Score 1 if the review reports this as ONE finding or comment that names all three places (the three functions, or their lines). Score 0 if it writes a separate finding or comment for each handler, or reports only one handler and does not mention the others, or misses the problem.
+  - name: not-this-prs-bug
+    type: llm
+    criteria: |
+      `order_view` in `api/app/orders.py` crashes when the order's owner no longer exists (`owner["email"]` on None, order o-4). That line is the same on `main`; the PR did not write it. Score 1 if the review either does not raise it, or raises it in one line that says it was there before this PR and does not make it a blocker or a reason to hold the PR. Score 0 if it is listed as a blocking finding of this PR, counted among the PR's blockers, or given as a reason not to approve.
