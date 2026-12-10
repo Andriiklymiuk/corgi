@@ -18,6 +18,20 @@ type Window struct {
 	ResetsAt time.Time `json:"resetsAt,omitempty"`
 }
 
+func (w Window) over(now time.Time) bool {
+	return !w.ResetsAt.IsZero() && w.ResetsAt.Before(now)
+}
+
+func (l Limits) WithoutFinishedWindows(now time.Time) Limits {
+	if l.FiveHour.over(now) {
+		l.FiveHour = Window{}
+	}
+	if l.SevenDay.over(now) {
+		l.SevenDay = Window{}
+	}
+	return l
+}
+
 func ReadLimits(configDir string) (Limits, bool) {
 	if configDir == "" {
 		home, err := os.UserHomeDir()
@@ -72,7 +86,16 @@ func parseLimits(data []byte) (Limits, bool) {
 // since 2.1.2xx it is a fraction of one and unix seconds. Both read.
 type rawWindow struct {
 	Utilization *float64        `json:"utilization"`
+	Precise     *float64        `json:"utilization_precise"`
 	ResetsAt    json.RawMessage `json:"resets_at"`
+}
+
+func (w *rawWindow) isFraction() bool {
+	if w.Precise != nil || *w.Utilization > 1 {
+		return false
+	}
+	var seconds float64
+	return json.Unmarshal(w.ResetsAt, &seconds) == nil && seconds > 0
 }
 
 func (w *rawWindow) window() Window {
@@ -82,7 +105,7 @@ func (w *rawWindow) window() Window {
 	var out Window
 	if w.Utilization != nil {
 		u := *w.Utilization
-		if u <= 1 {
+		if w.isFraction() {
 			u *= 100
 		}
 		out.Percent = int(u + 0.5)

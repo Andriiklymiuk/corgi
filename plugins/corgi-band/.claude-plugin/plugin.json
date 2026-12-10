@@ -1,7 +1,7 @@
 {
   "name": "corgi-band",
-  "version": "0.3.0",
-  "description": "A band above the prompt: corgi sessions waiting on you elsewhere (Allow, Deny, Focus), this branch when it conflicts, fails its checks, has changes requested or overlaps another session (Fix it), the 5-hour limit with Carry, and any post, move or push this turn that failed",
+  "version": "0.4.0",
+  "description": "A band above the prompt: corgi sessions waiting on you elsewhere (Allow, Deny, Focus), this branch when it conflicts, fails its checks, has changes requested or overlaps another session (Fix it), idea pages with comments that wait (Answer, Open), the 5-hour limit with Carry and when it resets, and any post, move or push this turn that failed",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Andrii Klymiuk",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { actionsIn, blame, failureOf, fiveHourOf, hereOf, statusText, waitingOf } from '../hooks/board'
+import { actionsIn, blame, failureOf, fiveHourOf, fiveHourWhen, hereOf, ideaPrompt, ideasOf, reviewsOf, statusText, waitingOf } from '../hooks/board'
 
 describe('board helpers', () => {
   test('names the outward actions in a command', () => {
@@ -42,6 +42,40 @@ describe('board helpers', () => {
     expect(fiveHourOf(board, '', Date.parse('2026-10-07T00:00:00Z'))).toBe(undefined)
     expect(statusText(2, 91)).toBe('corgi · 2 waiting on you · 5h 91%')
     expect(statusText(0, 40)).toBe(undefined)
+  })
+
+  test('says when the window resets, and how old the reading is once it is old', () => {
+    const now = Date.parse('2026-10-06T12:00:00Z')
+    const fresh = { accounts: [{ configDir: '', limits: { fetchedAt: '2026-10-06T11:55:00Z', fiveHour: { percent: 91, resetsAt: '2026-10-06T13:30:00Z' } } }] }
+    expect(fiveHourWhen(fresh, '', now)).toBe('resets in 1h 30m')
+    const old = { accounts: [{ configDir: '', limits: { fetchedAt: '2026-10-06T11:20:00Z', fiveHour: { percent: 91, resetsAt: '2026-10-06T12:45:00Z' } } }] }
+    expect(fiveHourWhen(old, '', now)).toBe('resets in 45m · read 40m ago')
+    expect(statusText(0, 91, 'resets in 45m')).toBe('corgi · 5h 91% · resets in 45m')
+    expect(fiveHourWhen({}, '', now)).toBe('')
+  })
+
+  test('lists idea pages with the ones that wait for the agent first', () => {
+    const out = JSON.stringify({ ideas: [
+      { slug: 'checkout', name: 'Checkout', open: 3, forAgent: 0, link: 'http://localhost/idea/checkout' },
+      { slug: 'rota', title: 'Rota', open: 1, forAgent: 1, share: 'https://example.test/idea/rota?k=1', link: 'http://localhost/idea/rota' },
+      { name: 'no slug' },
+    ] })
+    expect(ideasOf(out).map(i => [i.slug, i.name, i.forAgent, i.link])).toEqual([
+      ['rota', 'Rota', 1, 'https://example.test/idea/rota?k=1'],
+      ['checkout', 'Checkout', 0, 'http://localhost/idea/checkout'],
+    ])
+    expect(ideasOf('not json')).toEqual([])
+    expect(ideaPrompt('rota')).toContain('corgi idea show rota')
+  })
+
+  test('lists only the pull requests that wait for a person, yours to merge first', () => {
+    const out = JSON.stringify({ reviews: [
+      { ref: 'web#9', group: 'open', mine: true, link: 'l1' },
+      { ref: 'api#7', group: 'toReview', mine: false, link: 'l2', title: 'Rate limit' },
+      { ref: 'api#418', group: 'ready', mine: true, link: 'l3' },
+      { ref: 'api#1', group: 'ready', mine: false, link: 'l4' },
+    ] })
+    expect(reviewsOf(out).map(r => r.ref)).toEqual(['api#418', 'api#7'])
   })
   test('says this branch only when it needs something or the context runs full', () => {
     const at = (standing: object, percent?: number) => hereOf({ sessions: [{ id: 'me', standing, context: { percent } }] }, 'me')

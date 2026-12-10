@@ -1,15 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Action, Here, Limit, Snapshot, Waiting } from '../types'
+import type { Action, Here, Limit, PaneIdea, Snapshot, Waiting } from '../types'
 import {
-  actionsIn, blame, budgetOf, cardsOf, failureOf, fiveHourOf, glyph, hereLine, hereOf, limitOf, readBoard, sessionsOf, settle, signature, stackOf, statusText, waitingOf,
+  actionsIn, blame, budgetOf, cardsOf, failureOf, fiveHourOf, fiveHourWhen, glyph, hereLine, hereOf, ideaPrompt, ideasOf, limitOf, readBoard, reviewsOf, sessionsOf, settle, signature, stackOf, statusText, waitingOf,
 } from './board'
 
 const waiting = atom({ plugin: 'corgi-band', key: 'waiting' } as const, [] as Waiting[])
 const here = atom({ plugin: 'corgi-band', key: 'here' } as const, null as Here | null)
 const actions = atom({ plugin: 'corgi-band', key: 'actions' } as const, [] as Action[])
 const limit = atom({ plugin: 'corgi-band', key: 'limit' } as const, null as Limit | null)
+const ideas = atom({ plugin: 'corgi-band', key: 'ideas' } as const, [] as PaneIdea[])
 const hidden = atom({ plugin: 'corgi-band', key: 'hidden' } as const, '')
 const snapshot = atom({ plugin: 'corgi-band', key: 'snapshot' } as const, null as Snapshot | null)
 
@@ -28,11 +29,18 @@ async function runJSON($: EngineInterface, argv: string[]): Promise<string | und
   }
 }
 
+async function openLink($: EngineInterface, link: string): Promise<void> {
+  const opened = await $.process.run(['open', link]).catch(() => undefined)
+  if (opened?.exitCode !== 0) await $.process.run(['xdg-open', link]).catch(() => undefined)
+}
+
 async function refreshPane($: EngineInterface): Promise<void> {
-  const [boardOut, kanbanOut, stackOut] = await Promise.all([
+  const [boardOut, kanbanOut, stackOut, ideasOut, reviewsOut] = await Promise.all([
     runJSON($, ['corgi', '--json', 'agent', 'sessions']),
     runJSON($, ['corgi', '--json', 'agent', 'kanban']),
     runJSON($, ['corgi', '--json', 'status']),
+    runJSON($, ['corgi', '--json', 'idea', 'list']),
+    runJSON($, ['corgi', '--json', 'agent', 'reviews']),
   ])
   const board = boardOut === undefined ? undefined : readBoard(boardOut)
   const now = await $.clock.now()
@@ -40,6 +48,8 @@ async function refreshPane($: EngineInterface): Promise<void> {
     sessions: board ? sessionsOf(board) : [],
     cards: kanbanOut ? cardsOf(kanbanOut).slice(0, 8) : [],
     stack: stackOut ? stackOf(stackOut) : [],
+    ideas: ideasOut ? ideasOf(ideasOut).slice(0, 6) : [],
+    reviews: reviewsOut ? reviewsOf(reviewsOut).slice(0, 6) : [],
     budget: board ? budgetOf(board, me.configDir, now) : undefined,
     at: now,
   }
@@ -62,7 +72,9 @@ async function refresh($: EngineInterface): Promise<boolean> {
   await update($, here, () => mine)
   const near = limitOf(board, me.configDir, now) ?? null
   await update($, limit, () => near)
-  $.ui.status(statusText(list.length, fiveHourOf(board, me.configDir, now)))
+  const pages = await runJSON($, ['corgi', '--json', 'idea', 'list'])
+  await update($, ideas, () => (pages ? ideasOf(pages).filter(i => i.forAgent > 0) : []))
+  $.ui.status(statusText(list.length, fiveHourOf(board, me.configDir, now), fiveHourWhen(board, me.configDir, now)))
   if (me.wantsPane) await refreshPane($)
   return true
 }
@@ -127,6 +139,41 @@ export const register: Register = on => {
             )}
           </Box>
         ))}
+        {snap.ideas.length > 0 && (
+          <Box flexDirection="column">
+            <Text> </Text>
+            <Text bold>Ideas</Text>
+            {snap.ideas.map(i => (
+              <Box key={`i-${i.slug}`}>
+                <Text wrap="truncate-end">
+                  {i.name}
+                  {i.open > 0 ? ` · ${i.open} open` : ''}
+                  {i.forAgent > 0 ? ` · ${i.forAgent} for the agent` : ''}{' '}
+                </Text>
+                {i.link !== '' && <Button key={`open-${i.slug}`} label="Open" onPress={() => void openLink($, i.link)} />}
+                {i.forAgent > 0 && <Text> </Text>}
+                {i.forAgent > 0 && (
+                  <Button key={`answer-${i.slug}`} label="Answer" onPress={() => void $.prompt.submit({ text: ideaPrompt(i.slug) })} />
+                )}
+              </Box>
+            ))}
+          </Box>
+        )}
+        {snap.reviews.length > 0 && (
+          <Box flexDirection="column">
+            <Text> </Text>
+            <Text bold>Pull requests</Text>
+            {snap.reviews.map(r => (
+              <Box key={`r-${r.ref}`}>
+                <Text color={r.group === 'ready' ? 'green' : 'yellow'}>{r.group === 'ready' ? 'merge   ' : 'review  '}</Text>
+                <Text wrap="truncate-end">
+                  {r.ref} {r.title}{' '}
+                </Text>
+                <Button key={`pr-${r.ref}`} label="Open" onPress={() => void openLink($, r.link)} />
+              </Box>
+            ))}
+          </Box>
+        )}
         {snap.stack.length > 0 && (
           <Box flexDirection="column">
             <Text> </Text>
@@ -171,9 +218,10 @@ export const register: Register = on => {
     const failed = e.props.isWorking ? [] : await read($, actions)
     const mine = e.props.isWorking ? null : await read($, here)
     const near = e.props.isWorking ? null : await read($, limit)
-    const shownNow = signature(list, failed, mine ?? undefined, near ?? undefined)
+    const pages = e.props.isWorking ? [] : await read($, ideas)
+    const shownNow = signature(list, failed, mine ?? undefined, near ?? undefined, pages)
     const isHidden = (await read($, hidden)) === shownNow
-    if (e.props.hasSurvey || isHidden || (list.length === 0 && failed.length === 0 && mine === null && near === null)) {
+    if (e.props.hasSurvey || isHidden || (list.length === 0 && failed.length === 0 && mine === null && near === null && pages.length === 0)) {
       return next(e)
     }
     const { Box, Button, Text } = $.ui.resolve(e)
@@ -213,10 +261,21 @@ export const register: Register = on => {
             )}
           </Box>
         )}
+        {pages.slice(0, 2).map(i => (
+          <Box key={`idea-${i.slug}`}>
+            <Text color="yellow">◐ </Text>
+            <Text wrap="truncate-end">
+              idea {i.name}: {i.forAgent} {i.forAgent === 1 ? 'comment waits' : 'comments wait'} for an answer{' '}
+            </Text>
+            <Button key={`idea-answer-${i.slug}`} label="Answer" onPress={() => void $.prompt.submit({ text: ideaPrompt(i.slug) })} />
+            {i.link !== '' && <Text> </Text>}
+            {i.link !== '' && <Button key={`idea-open-${i.slug}`} label="Open" onPress={() => void openLink($, i.link)} />}
+          </Box>
+        ))}
         {near !== null && (
           <Box>
             <Text color="yellow">◐ </Text>
-            <Text wrap="truncate-end">5-hour limit at {near.percent}% </Text>
+            <Text wrap="truncate-end">5-hour limit at {near.percent}%{near.when ? ` · ${near.when}` : ''} </Text>
             {near.carryTo !== undefined && (
               <Button
                 key="carry"

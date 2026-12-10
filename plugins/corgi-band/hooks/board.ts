@@ -1,4 +1,4 @@
-import type { Action, Here, Limit, PaneCard, PaneService, PaneSession, Waiting } from '../types'
+import type { Action, Here, Limit, PaneCard, PaneIdea, PaneReview, PaneService, PaneSession, Waiting } from '../types'
 
 type BoardSession = {
   id: string
@@ -16,7 +16,7 @@ type BoardSession = {
 type Window = { percent?: number; resetsAt?: string }
 type Board = {
   sessions?: BoardSession[]
-  accounts?: { profile?: string; agent?: string; configDir?: string; limits?: { fiveHour?: Window; sevenDay?: Window } }[]
+  accounts?: { profile?: string; agent?: string; configDir?: string; limits?: { fetchedAt?: string; fiveHour?: Window; sevenDay?: Window } }[]
 }
 
 export function readBoard(stdout: string): Board | undefined {
@@ -106,7 +106,7 @@ export function limitOf(board: Board, configDir: string, now: number): Limit | u
     .map(a => ({ profile: a.profile!, used: Math.max(used(a.limits?.fiveHour), used(a.limits?.sevenDay)) }))
     .filter(a => a.used < roomToCarry)
     .sort((a, b) => a.used - b.used)
-  return { percent, carryTo: others[0]?.profile }
+  return { percent, carryTo: others[0]?.profile, when: fiveHourWhen(board, configDir, now) }
 }
 
 export function fiveHourOf(board: Board, configDir: string, now: number): number | undefined {
@@ -118,10 +118,29 @@ export function fiveHourOf(board: Board, configDir: string, now: number): number
   return w.percent
 }
 
-export function statusText(waiting: number, fiveHour: number | undefined): string | undefined {
+const oldReadingMs = 15 * 60_000
+
+export function fiveHourWhen(board: Board, configDir: string, now: number): string {
+  const limits = (board.accounts ?? []).find(a => (a.configDir ?? '') === configDir)?.limits
+  const resets = Date.parse(limits?.fiveHour?.resetsAt ?? '')
+  const fetched = Date.parse(limits?.fetchedAt ?? '')
+  const parts: string[] = []
+  if (resets > now) parts.push(`resets in ${span(resets - now)}`)
+  if (now - fetched > oldReadingMs) parts.push(`read ${span(now - fetched)} ago`)
+  return parts.join(' · ')
+}
+
+function span(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes < 60) return `${minutes}m`
+  const rest = minutes % 60
+  return rest === 0 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 60)}h ${rest}m`
+}
+
+export function statusText(waiting: number, fiveHour: number | undefined, when = ''): string | undefined {
   const parts: string[] = []
   if (waiting > 0) parts.push(`${waiting} waiting on you`)
-  if (fiveHour !== undefined && fiveHour >= 80) parts.push(`5h ${fiveHour}%`)
+  if (fiveHour !== undefined && fiveHour >= 80) parts.push(when ? `5h ${fiveHour}% · ${when}` : `5h ${fiveHour}%`)
   return parts.length ? `corgi · ${parts.join(' · ')}` : undefined
 }
 
@@ -177,8 +196,8 @@ export function settle(labels: string[], why: string | undefined): Action[] {
   return labels.map(label => (why === undefined ? { label, isDone: true } : { label, isDone: false, why }))
 }
 
-export function signature(waiting: Waiting[], actions: Action[], here?: Here, limit?: Limit): string {
-  return JSON.stringify([waiting.map(w => w.id + w.what), actions, here ? hereLine(here) : '', limit ? limit.percent : ''])
+export function signature(waiting: Waiting[], actions: Action[], here?: Here, limit?: Limit, ideas: PaneIdea[] = []): string {
+  return JSON.stringify([waiting.map(w => w.id + w.what), actions, here ? hereLine(here) : '', limit ? limit.percent : '', ideas.map(i => i.slug + i.forAgent)])
 }
 
 function bare(s: string | undefined): string {
@@ -246,4 +265,36 @@ export function budgetOf(board: Board, configDir: string, now: number): string |
 
 export function glyph(status: string): string {
   return { needs_input: '◐', working: '●', limited: '⏸', done: '✓' }[status] ?? '◌'
+}
+
+export function ideasOf(stdout: string): PaneIdea[] {
+  let parsed: { ideas?: { slug?: string; name?: string; title?: string; open?: number; forAgent?: number; share?: string; link?: string }[] }
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {
+    return []
+  }
+  return (parsed.ideas ?? [])
+    .filter(i => i.slug)
+    .map(i => ({ slug: i.slug!, name: clip(i.name || i.title || i.slug!, 40), open: i.open ?? 0, forAgent: i.forAgent ?? 0, link: i.share || i.link || '' }))
+    .sort((a, b) => b.forAgent - a.forAgent || b.open - a.open)
+}
+
+export function ideaPrompt(slug: string): string {
+  return `The idea page "${slug}" has comments that wait for an answer. Read it with \`corgi idea show ${slug}\`, change the page where a comment asks for it, and reply to each open comment.`
+}
+
+const reviewOrder: Record<string, number> = { ready: 0, toReview: 1 }
+
+export function reviewsOf(stdout: string): PaneReview[] {
+  let parsed: { reviews?: { ref?: string; title?: string; group?: string; link?: string; mine?: boolean }[] }
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {
+    return []
+  }
+  return (parsed.reviews ?? [])
+    .filter(r => r.ref && r.link && ((r.group === 'ready' && r.mine === true) || r.group === 'toReview'))
+    .map(r => ({ ref: r.ref!, title: clip(r.title ?? '', 50), group: r.group!, link: r.link! }))
+    .sort((a, b) => (reviewOrder[a.group] ?? 9) - (reviewOrder[b.group] ?? 9))
 }

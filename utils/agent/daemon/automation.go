@@ -441,10 +441,6 @@ func (d *Daemon) gateDone(s sessions.Session) {
 	}()
 }
 
-// gateDir is where a workspace's checks run for a session: the top of its
-// working tree, so a session in a subfolder or in a worktree is checked like
-// one at the root. A session in another repository that only sits inside the
-// workspace's folder is not checked: the checks are not written for it.
 func gateDir(cwd, root string) (string, bool) {
 	if root == "" {
 		return cwd, true

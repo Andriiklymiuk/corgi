@@ -391,6 +391,7 @@ func (d *Daemon) sampleAccounts(now time.Time) {
 		}
 		a.Agent = harness.Claude
 		if l, ok := usage.ReadLimits(dir); ok {
+			l = l.WithoutFinishedWindows(now)
 			a.Limits = &l
 			if _, err := usage.RecordSample(d.Dir, a.Profile, l, now); err != nil {
 				utils.Infof("agent: usage sample %s: %v\n", a.Profile, err)

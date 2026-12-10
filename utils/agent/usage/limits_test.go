@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 const cached = `{"cachedUsageUtilization":{"fetchedAtMs":1788863722380,"accountUuid":"x","utilization":{"five_hour":{"utilization":55,"resets_at":"2026-09-08T14:10:00.244000+00:00"},"seven_day":{"utilization":10.4,"resets_at":"2026-09-15T06:00:00.244018+00:00"},"seven_day_opus":null}}}`
@@ -55,5 +56,31 @@ func TestReadLimitsInTheNewerCacheShape(t *testing.T) {
 	ms := `{"cachedUsageUtilization":{"fetchedAtMs":1,"utilization":{"five_hour":{"utilization":100,"resets_at":1793187600000}}}}`
 	if l, ok := parseLimits([]byte(ms)); !ok || l.FiveHour.Percent != 100 || l.FiveHour.ResetsAt.Unix() != 1793187600 {
 		t.Fatalf("milliseconds and a whole percent read too: %+v %v", l, ok)
+	}
+}
+
+func TestOnePercentIsNotAFullWindow(t *testing.T) {
+	fresh := `{"cachedUsageUtilization":{"fetchedAtMs":1796905692921,"utilization":{"five_hour":{"utilization":1,"utilization_precise":0.6,"resets_at":"2026-12-10T16:49:59.648980+00:00"},"seven_day":{"utilization":1,"resets_at":"2026-12-15T05:59:59+00:00"}}}}`
+	l, ok := parseLimits([]byte(fresh))
+	if !ok || l.FiveHour.Percent != 1 || l.SevenDay.Percent != 1 {
+		t.Fatalf("1%% used reads as 1%%, got %d and %d", l.FiveHour.Percent, l.SevenDay.Percent)
+	}
+	full := `{"cachedUsageUtilization":{"fetchedAtMs":1793184000000,"utilization":{"five_hour":{"utilization":1,"resets_at":1793187600}}}}`
+	if l, _ := parseLimits([]byte(full)); l.FiveHour.Percent != 100 {
+		t.Fatalf("a fraction of one is a full window, got %d", l.FiveHour.Percent)
+	}
+}
+
+func TestAFinishedWindowHasNoUsage(t *testing.T) {
+	now := time.Date(2026, 12, 10, 13, 0, 0, 0, time.UTC)
+	l := Limits{
+		FiveHour: Window{Percent: 69, ResetsAt: now.Add(-72 * time.Hour)},
+		SevenDay: Window{Percent: 11, ResetsAt: now.Add(48 * time.Hour)},
+	}.WithoutFinishedWindows(now)
+	if l.FiveHour.Percent != 0 || !l.FiveHour.ResetsAt.IsZero() {
+		t.Fatalf("the five-hour window ended three days ago: %+v", l.FiveHour)
+	}
+	if l.SevenDay.Percent != 11 {
+		t.Fatalf("the week still runs: %+v", l.SevenDay)
 	}
 }
