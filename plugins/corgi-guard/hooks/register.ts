@@ -10,7 +10,7 @@ export const register: Register = on => {
     }
     const ran = await next(e)
     const extra = ran.deny === undefined ? mcpHint(e.tool, ran.text ?? '') : undefined
-    return extra === undefined ? ran : { ...ran, context: [...(ran.context ?? []), `corgi-guard: ${extra}`] }
+    return extra === undefined ? ran : ({ ...ran, context: [...(ran.context ?? []), `corgi-guard: ${extra}`] } as typeof ran)
   }).catch(($, e, next) => next(e))
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const why = refusal(e.command)

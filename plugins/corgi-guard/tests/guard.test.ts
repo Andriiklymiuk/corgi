@@ -91,6 +91,30 @@ describe('corgi-guard', () => {
     expect((checks.context ?? []).join(' ')).toContain('until [')
   })
 
+  test('explains the macOS shell errors it knows: an empty glob, cat -A, BSD sed', async ($, on) => {
+    const says: Record<string, string> = {
+      'rm -f *.streamDeckPlugin; ls': 'Exit code 1 (eval):1: no matches found: *.streamDeckPlugin',
+      'cat -A notes.txt': 'Exit code 1 cat: illegal option -- A\nusage: cat [-belnstuv] [file ...]',
+      "sed -i '' '/^x$/a\\\ny' f.go": 'Exit code 1 sed: 1: "/^x$/a\\ny": extra characters after \\ at the end of a command',
+    }
+    on('tool.call', { tool: 'Bash' }, (_$, e) => ({ isError: true as const, result: 'failed', text: e.tool === 'Bash' ? says[e.command] ?? 'ok' : 'ok' }))
+    const glob = await $.tool.call({ tool: 'Bash', command: 'rm -f *.streamDeckPlugin; ls' })
+    expect((glob.context ?? []).join(' ')).toContain('matched no file')
+    const cat = await $.tool.call({ tool: 'Bash', command: 'cat -A notes.txt' })
+    expect((cat.context ?? []).join(' ')).toContain('cat -vet')
+    const sed = await $.tool.call({ tool: 'Bash', command: "sed -i '' '/^x$/a\\\ny' f.go" })
+    expect((sed.context ?? []).join(' ')).toContain('BSD sed')
+  })
+
+  test('a file that only mentions an error gets no hint', async ($, on) => {
+    on('tool.call', { tool: 'Bash' }, () => ({
+      result: { stdout: '', stderr: '', interrupted: false },
+      text: "if (/No module named '?PIL'?/.test(text)) {\n  // zsh says no matches found: when a glob is empty",
+    }))
+    const ran = await $.tool.call({ tool: 'Bash', command: 'cat hooks/rules.ts' })
+    expect(ran.context ?? []).toEqual([])
+  })
+
   test('a python script that wants PIL is pointed at sips and magick', async ($, on) => {
     on('tool.call', { tool: 'Bash' }, () => ({
       isError: true as const,

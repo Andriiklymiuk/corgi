@@ -123,7 +123,18 @@ export function hint(command: string, text: string): string | undefined {
     return 'The stored Slack token is dead, so nothing was posted. Tell the user in one line, with the text to paste themselves, ' +
       'and the fix: `corgi agent watch auth slack --token <new token>` (`corgi agent doctor` names which token).'
   }
-  if (/No module named '?PIL'?/.test(text)) {
+  if (/\(eval\):\d+: no matches found: |\bzsh:(?:\d+:)? no matches found: /.test(text)) {
+    return 'zsh stopped the whole line: a glob matched no file, so nothing after it ran either. ' +
+      'List with `find <dir> -name "<pattern>"`, or let the glob be empty with `<pattern>(N)`, and run the rest again.'
+  }
+  if (/\bcat\b/.test(command) && /cat: illegal option -- A/.test(text)) {
+    return 'macOS `cat` has no -A. `cat -vet <file>` shows the same: line ends as $, tabs as ^I.'
+  }
+  if (/\bsed\b/.test(command) && /sed: \d+: "[^\n]*: (?:extra characters after \\ at the end of|command [aic] expects \\ followed by text|invalid command code|extra characters at the end of)/.test(text)) {
+    return 'This is BSD sed (macOS): `-i` needs `-i \'\'`, a replacement cannot hold `\\n`, and a/i/c need a real line break. ' +
+      'Change the file with `perl -pi -e \'s/old/new/\' <file>`, or the Edit tool.'
+  }
+  if (/(?:ModuleNotFoundError|ImportError)[^\n]*No module named '?PIL'?/.test(text)) {
     return 'PIL is not installed here. Resize, crop or convert with `sips` (macOS) or `magick`; do not pip install.'
   }
   return undefined
