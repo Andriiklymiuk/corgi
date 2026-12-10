@@ -167,6 +167,9 @@ type Meta struct {
 	ReadOnly bool      `json:"readOnly,omitempty"`
 	// Auto lets the agent answer new comments on its own.
 	Auto bool `json:"auto"`
+	// Hidden keeps the page out of the lists on this machine until it is
+	// shown again; nothing about the page itself changes.
+	Hidden bool `json:"hidden,omitempty"`
 	// Tasks are the board tasks made from this page, in order.
 	Tasks []int `json:"tasks,omitempty"`
 	// Plan is the plan (P-n) that works through the tasks, once built.

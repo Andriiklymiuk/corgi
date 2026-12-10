@@ -727,6 +727,8 @@ const ideaIndexHTML = `<!doctype html>
   .pill{border:1px solid var(--line);border-radius:.4rem;padding:.1rem .4rem}
   .pill.type{color:var(--accent)}
   .n{color:var(--amber)}
+  .ws{color:var(--dim);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;margin:1.1rem 0 .35rem}
+  .copy.more{float:none;margin-top:.9rem}
   .empty,.err{color:var(--dim2);text-align:center;padding:2rem 0}
   code{font-family:ui-monospace,Menlo,monospace;font-size:.85em;background:var(--card2);padding:.05rem .3rem;border-radius:.3rem}
   .copy{float:right;border:1px solid var(--line);background:var(--card2);color:var(--dim);border-radius:.4rem;padding:.15rem .45rem;font:inherit;font-size:.7rem;cursor:pointer}
@@ -747,15 +749,25 @@ const ideaIndexHTML = `<!doctype html>
       const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText);
       list.className = ''; list.innerHTML = '';
       if (!(j.ideas || []).length) { list.className = 'empty'; list.textContent = 'no pages yet'; return; }
-      for (const m of j.ideas) {
+      const hidden = j.ideas.filter(m => m.hidden).length;
+      let showHidden = false;
+      const draw = () => { list.innerHTML = '';
+      const groups = new Map();
+      for (const m of j.ideas) { if (m.hidden && !showHidden) continue; const k = m.workspace || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+      for (const [ws, pages] of groups) {
+      if (groups.size > 1 || ws) list.appendChild(el('div', 'ws', ws || 'no workspace'));
+      for (const m of pages) {
         const a = el('a', 'row'); a.href = '/idea/' + encodeURIComponent(m.slug);
         if (m.link) { const c = el('button', 'copy', 'copy share link'); c.onclick = async ev => { ev.preventDefault(); try { await navigator.clipboard.writeText(m.link); c.textContent = 'copied'; } catch { prompt('the link', m.link); } }; a.appendChild(c); }
         a.appendChild(el('b', '', m.name || m.title)); a.appendChild(el('div', 's', m.summary || m.title));
         const meta = el('div', 'm'); meta.appendChild(el('span', 'pill type', m.type || 'idea')); meta.appendChild(el('span', 'pill', m.status || 'draft'));
         meta.appendChild(el('span', '', (m.open || 0) + ' open')); if (m.forAgent) meta.appendChild(el('span', 'n', m.forAgent + ' waiting on the agent'));
         if (m.workspace) meta.appendChild(el('span', '', m.workspace)); (m.tags || []).forEach(t => meta.appendChild(el('span', '', '#' + t)));
+        if (m.hidden) meta.appendChild(el('span', 'pill', 'hidden'));
         a.appendChild(meta); list.appendChild(a);
-      }
+      } }
+      if (hidden) { const t = el('button', 'copy more', showHidden ? 'Hide hidden' : 'Show hidden (' + hidden + ')'); t.onclick = () => { showHidden = !showHidden; draw(); }; list.appendChild(t); }
+      }; draw();
     } catch (e) { list.className = 'err'; list.textContent = e.message + (token ? '' : ' - open this from corgi agent dashboard'); }
   })();
 })();

@@ -48,6 +48,8 @@ type reviewChange struct {
 
 	Open    []watch.OpenComment  `json:"open"`
 	Threads []watch.ReviewThread `json:"threads"`
+	// Merge is how a pull request of yours would land, while it is open.
+	Merge *watch.MergePlan `json:"merge,omitempty"`
 }
 
 func (c reviewChange) openWork() watch.OpenWork {
@@ -430,18 +432,31 @@ func reviewChangeFor(ctx context.Context, dir, link string, fresh bool) (reviewC
 	row, known := reviewRowFor(ctx, dir, link)
 	var threads []watch.ReviewThread
 	var threadsErr error
+	var plan *watch.MergePlan
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		threads, threadsErr = reviewThreadsFor(ctx, dir, row.Workspace, link)
 	}()
+	if known && row.Mine {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if p, err := forgeFor(dir, row.Workspace).MergePlan(ctx, link); err == nil {
+				plan = &p
+			}
+		}()
+	}
 	change, err := forgeFor(dir, row.Workspace).PullChange(ctx, link)
 	wg.Wait()
 	if err != nil {
 		return reviewChange{}, err
 	}
 	out := reviewChange{Change: change, Mine: row.Mine, At: time.Now(), Threads: threads}
+	if plan != nil && change.State != "merged" && change.State != "closed" {
+		out.Merge = plan
+	}
 	if out.Threads == nil {
 		out.Threads = []watch.ReviewThread{}
 	}
@@ -523,6 +538,10 @@ type reviewRequest struct {
 	Notes   []watch.ReviewNote `json:"notes"`
 	Thread  string             `json:"thread"`
 	Note    string             `json:"note"`
+	// merge: Method is squash, merge or rebase ("" is the repository's own
+	// rule); WhenGreen leaves it to the forge once the checks pass.
+	Method    string `json:"method"`
+	WhenGreen bool   `json:"whenGreen"`
 }
 
 func launchReviewsHandler(w http.ResponseWriter, r *http.Request) {
@@ -556,7 +575,7 @@ func launchReviewsHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		reviewAction(w, r, dir, req)
 	default:
-		writeLaunchError(w, http.StatusMethodNotAllowed, "GET the list, POST {link, do: send|fix|fix-all|merge}")
+		writeLaunchError(w, http.StatusMethodNotAllowed, "GET the list, POST {link, do: send|reply|resolve|fix|fix-all|merge|update}")
 	}
 }
 
@@ -618,16 +637,30 @@ func runReviewAction(ctx context.Context, dir string, req reviewRequest, from st
 		if !row.Mine {
 			return nil, http.StatusBadRequest, "not a pull request of yours"
 		}
-		if err := watch.MergePR(ctx, watch.LoadSecretsFor(dir, row.Workspace), link); err != nil {
+		done, err := forgeFor(dir, row.Workspace).Merge(ctx, link, watch.MergeAsk{Method: req.Method, WhenGreen: req.WhenGreen, Head: strings.TrimSpace(req.Head)})
+		if err != nil {
 			return nil, http.StatusBadGateway, firstLineOf(err.Error())
 		}
 		forgetReview(link)
 		if info, err := daemon.ReadInfo(dir); err == nil && info != nil {
 			daemon.Nudge(info)
 		}
-		return map[string]any{"done": "merged", "url": link}, http.StatusOK, ""
+		if done.State == watch.MergeDoneMerged {
+			markInboxDone(dir, link, from)
+		}
+		said := map[string]string{watch.MergeDoneMerged: "merged", watch.MergeDoneQueued: "merges when the checks pass"}[done.State]
+		return map[string]any{"done": said, "state": done.State, "method": done.Method, "sha": done.SHA, "url": link}, http.StatusOK, ""
+	case "update":
+		if !row.Mine {
+			return nil, http.StatusBadRequest, "not a pull request of yours"
+		}
+		if err := forgeFor(dir, row.Workspace).UpdateBranch(ctx, link); err != nil {
+			return nil, http.StatusBadGateway, firstLineOf(err.Error())
+		}
+		forgetReview(link)
+		return map[string]any{"done": "branch updated", "url": link}, http.StatusOK, ""
 	}
-	return nil, http.StatusBadRequest, "do is send, fix, fix-all or merge"
+	return nil, http.StatusBadRequest, "do is send, reply, resolve, fix, fix-all, merge or update"
 }
 
 func reviewFix(dir string, row watch.ReviewRow, req reviewRequest, from string) (map[string]any, int, string) {

@@ -434,7 +434,7 @@ func ideaPerformers() map[string]func(ideaCall) ideaResult {
 	return map[string]func(ideaCall) ideaResult{
 		"comment": ideaDoComment, "reply": ideaDoReply, "status": ideaDoStatus, "file": ideaDoFile,
 		"share": ideaDoShare, "send": ideaDoSend, "build": ideaDoBuild, "edit": ideaDoEdit, "set": ideaDoSet,
-		"auto": ideaDoAuto, "approve": ideaDoApprove, "delete": ideaDoDelete, "decide": ideaDoDecide, "mock": ideaDoMock,
+		"auto": ideaDoAuto, "approve": ideaDoApprove, "delete": ideaDoDelete, "decide": ideaDoDecide, "mock": ideaDoMock, "hide": ideaDoHide,
 	}
 }
 
@@ -445,7 +445,7 @@ func ideaPerform(dir string, a ideaAction, trusted bool, defaultBy string) (any,
 	}
 	do, ok := ideaPerformers()[a.Do]
 	if !ok {
-		return nil, http.StatusBadRequest, fmt.Errorf("do is comment, reply, status, file, build, edit, auto, send, set, share, approve, decide or mock")
+		return nil, http.StatusBadRequest, fmt.Errorf("do is comment, reply, status, file, build, edit, auto, send, set, share, approve, decide, mock or hide")
 	}
 	res := do(ideaCall{dir: dir, a: a, trusted: trusted, by: by, now: time.Now()})
 	return res.out, res.status, res.err
@@ -602,6 +602,18 @@ func ideaDoSet(c ideaCall) ideaResult {
 		return ideaFailed(err)
 	}
 	return ideaOK(map[string]any{"idea": id.Meta})
+}
+
+// ideaDoHide takes a page out of the lists, or with Off puts it back.
+func ideaDoHide(c ideaCall) ideaResult {
+	if !c.trusted {
+		return ideaRefused(http.StatusForbidden, "only the page's owner hides it")
+	}
+	id, err := idea.SetHidden(c.dir, c.a.Slug, !c.a.Off)
+	if err != nil {
+		return ideaFailed(err)
+	}
+	return ideaOK(map[string]any{"idea": id.Meta, "hidden": id.Meta.Hidden})
 }
 
 func ideaDoAuto(c ideaCall) ideaResult {

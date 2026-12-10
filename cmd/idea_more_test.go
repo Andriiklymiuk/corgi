@@ -160,3 +160,27 @@ func TestTheDigestNamesPagesThatWaitOnAPerson(t *testing.T) {
 		t.Fatalf("digest: %q", got)
 	}
 }
+
+func TestHiddenPagesLeaveTheListAndAreCounted(t *testing.T) {
+	rows := []ideaRow{
+		{Meta: idea.Meta{Slug: "a", Workspace: "api", Title: "A"}},
+		{Meta: idea.Meta{Slug: "b", Workspace: "api", Title: "B", Hidden: true}},
+		{Meta: idea.Meta{Slug: "c", Title: "C"}},
+		{Meta: idea.Meta{Slug: "d", Workspace: "web", Title: "D"}},
+	}
+	kept, hidden := pickIdeaRows(rows, "", false, false)
+	if len(kept) != 3 || hidden != 1 {
+		t.Fatalf("kept %d hidden %d", len(kept), hidden)
+	}
+	if only, _ := pickIdeaRows(rows, "", true, false); len(only) != 1 || only[0].Slug != "b" {
+		t.Fatalf("--hidden = %+v", only)
+	}
+	if all, n := pickIdeaRows(rows, "api", false, true); len(all) != 2 || n != 0 {
+		t.Fatalf("--all --workspace api = %+v, %d", all, n)
+	}
+	text := ideaRowsText(kept, "web")
+	web, api, none := strings.Index(text, "web\n"), strings.Index(text, "api\n"), strings.Index(text, "no workspace\n")
+	if web != 0 || api < web || none < api {
+		t.Errorf("the workspace you stand in is not first, or pages with none are not last:\n%s", text)
+	}
+}

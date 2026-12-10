@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1011,24 +1012,142 @@ var ideaNewCmd = &cobra.Command{
 
 var ideaListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "Every idea page, newest change first, with what waits on whom",
-	Args:  cobra.NoArgs,
+	Short: "Every idea page by workspace, newest change first, with what waits on whom",
+	Long: `Pages are listed under the workspace they belong to; the workspace you are
+standing in comes first. Hidden pages are left out.
+
+  corgi idea list                      every page that is not hidden
+  corgi idea list --workspace api      only that workspace's pages
+  corgi idea list --here               only the workspace you are standing in
+  corgi idea list --hidden             only the hidden ones
+  corgi idea list --all                hidden ones too
+
+--json carries every page, each with "hidden", so an app can filter.`,
+	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		dir := mustAgentDir()
-		rows := ideaRows(dir, true)
+		only, _ := cmd.Flags().GetString("workspace")
+		hiddenOnly, _ := cmd.Flags().GetBool("hidden")
+		all, _ := cmd.Flags().GetBool("all")
+		here := ideaWorkspaceHere(dir)
+		if onlyHere, _ := cmd.Flags().GetBool("here"); onlyHere {
+			if here == "" {
+				exitWithError("idea", fmt.Errorf("this folder is in no workspace corgi knows; --workspace <id> names one"), 2)
+			}
+			only = here
+		}
 		if utils.JSONOutput {
-			utils.PrintJSON(map[string]any{"ideas": rows})
+			rows, _ := pickIdeaRows(ideaRows(dir, true), only, hiddenOnly, true)
+			hidden := 0
+			for _, r := range rows {
+				if r.Hidden {
+					hidden++
+				}
+			}
+			utils.PrintJSON(map[string]any{"ideas": rows, "hidden": hidden, "workspace": here})
 			return
 		}
-		if len(rows) == 0 {
+		rows, hidden := pickIdeaRows(ideaRows(dir, true), only, hiddenOnly, all)
+		if len(rows) == 0 && hidden == 0 {
 			fmt.Println("no ideas yet - corgi idea new \"<what you want built>\"")
 			return
 		}
-		for _, r := range rows {
-			fmt.Printf("%-24s %-9s %-10s %s\n", r.Slug, r.Status, fmt.Sprintf("%d open", r.Open), firstNonEmpty(r.Name, r.Title))
-			if r.ForAgent > 0 {
-				fmt.Printf("%-24s   %d waiting on the agent\n", "", r.ForAgent)
+		fmt.Print(ideaRowsText(rows, here))
+		if hidden > 0 {
+			fmt.Printf("%d hidden - corgi idea list --hidden\n", hidden)
+		}
+	},
+}
+
+// pickIdeaRows keeps the rows asked for and counts the hidden ones left out.
+func pickIdeaRows(rows []ideaRow, workspace string, hiddenOnly, all bool) ([]ideaRow, int) {
+	kept, hidden := []ideaRow{}, 0
+	for _, r := range rows {
+		if workspace != "" && r.Workspace != workspace {
+			continue
+		}
+		if r.Hidden && !hiddenOnly && !all {
+			hidden++
+			continue
+		}
+		if hiddenOnly && !r.Hidden {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	return kept, hidden
+}
+
+// ideaRowsText lists the pages under their workspace, the one named first.
+func ideaRowsText(rows []ideaRow, first string) string {
+	byWorkspace := map[string][]ideaRow{}
+	var order []string
+	for _, r := range rows {
+		if _, seen := byWorkspace[r.Workspace]; !seen {
+			order = append(order, r.Workspace)
+		}
+		byWorkspace[r.Workspace] = append(byWorkspace[r.Workspace], r)
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		if (order[i] == first) != (order[j] == first) {
+			return order[i] == first && first != ""
+		}
+		return order[i] != "" && order[j] == ""
+	})
+	var b strings.Builder
+	for _, ws := range order {
+		if len(order) > 1 || ws != "" {
+			fmt.Fprintf(&b, "%s\n", firstNonEmpty(ws, "no workspace"))
+		}
+		for _, r := range byWorkspace[ws] {
+			mark := ""
+			if r.Hidden {
+				mark = "  (hidden)"
 			}
+			fmt.Fprintf(&b, "  %-24s %-9s %-10s %s%s\n", r.Slug, r.Status, fmt.Sprintf("%d open", r.Open), firstNonEmpty(r.Name, r.Title), mark)
+			if r.ForAgent > 0 {
+				fmt.Fprintf(&b, "  %-24s   %d waiting on the agent\n", "", r.ForAgent)
+			}
+		}
+	}
+	return b.String()
+}
+
+// ideaWorkspaceHere is the workspace the command runs in, "" outside one.
+func ideaWorkspaceHere(dir string) string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return workspaceIDForDir(dir, cwd)
+}
+
+var ideaHideCmd = &cobra.Command{
+	Use:   "hide <slug>...",
+	Short: "Take pages out of the lists on this machine; --off shows them again",
+	Long: `A hidden page keeps its text, comments, link and tasks. It only leaves
+corgi idea list and the Ideas lists of the apps, until it is shown again.
+
+  corgi idea hide brewshift old-plan
+  corgi idea hide brewshift --off
+  corgi idea list --hidden`,
+	Args: cobra.MinimumNArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		dir := mustAgentDir()
+		off, _ := cmd.Flags().GetBool("off")
+		changed := []idea.Meta{}
+		for _, slug := range args {
+			id, err := idea.SetHidden(dir, slug, !off)
+			if err != nil {
+				exitWithError("idea", err, 2)
+			}
+			changed = append(changed, id.Meta)
+			if !utils.JSONOutput {
+				fmt.Printf("%s: %s\n", slug, map[bool]string{true: "hidden - corgi idea hide " + slug + " --off", false: "shown"}[id.Meta.Hidden])
+			}
+		}
+		if utils.JSONOutput {
+			utils.PrintJSON(map[string]any{"ideas": changed})
 		}
 	},
 }
@@ -1813,6 +1932,11 @@ func init() {
 	ideaCommentCmd.Flags().String("prefix", "", "what comes just before the words, when they are on the page more than once")
 	ideaCommentCmd.Flags().String("suffix", "", "what comes just after them")
 	ideaCommentCmd.Flags().String("heading", "", "the section the words are under")
+	ideaListCmd.Flags().String("workspace", "", "Only this workspace's pages")
+	ideaListCmd.Flags().Bool("here", false, "Only the pages of the workspace you are standing in")
+	ideaListCmd.Flags().Bool("hidden", false, "Only the hidden pages")
+	ideaListCmd.Flags().Bool("all", false, "Hidden pages too")
+	ideaHideCmd.Flags().Bool("off", false, "Show the pages again")
 	ideaSetCmd.Flags().String("name", "", "the project's name")
 	ideaSetCmd.Flags().String("summary", "", "the one-line summary")
 	ideaSetCmd.Flags().String("tags", "", "comma-separated tags (replaces them)")
@@ -1848,7 +1972,7 @@ func init() {
 	ideaShareCmd.Flags().Bool("no-copy", false, "do not put the link on the clipboard")
 	ideaShareCmd.Flags().String("for", "", "how long the link works: 30m, 12h, 7d (0: no limit)")
 	ideaShareCmd.Flags().Bool("read-only", false, "people with the link read but cannot comment")
-	ideaCmd.AddCommand(ideaNewCmd, ideaListCmd, ideaOpenCmd, ideaPathCmd, ideaFileCmd, ideaShowCmd, ideaCommentCmd,
+	ideaCmd.AddCommand(ideaNewCmd, ideaListCmd, ideaHideCmd, ideaOpenCmd, ideaPathCmd, ideaFileCmd, ideaShowCmd, ideaCommentCmd,
 		ideaStatusCommand("resolve", "Close a comment: it is settled", idea.StatusResolved),
 		ideaStatusCommand("reopen", "Open a comment again: the agent takes another look", idea.StatusOpen),
 		ideaAnswerCmd, ideaWatchCmd, ideaBuildCmd, ideaSendCmd, ideaTicketsCmd, ideaSetCmd, ideaHistoryCmd, ideaEditCmd, ideaShareCmd, ideaNotifyCmd, ideaRmCmd)

@@ -64,6 +64,11 @@ Closing: `corgi idea share <slug> --off`; a link that leaked: `--rotate` (a new 
 the old one stops working). Anyone with the link reads and comments, nothing more: no
 build, no send, no share, no file paths.
 
+A page that is in the way but worth keeping: `corgi idea hide <slug>` takes it out of
+every list, on this laptop only; `--off` brings it back. `corgi idea list` groups pages
+by workspace, `--here` shows only the workspace you stand in, `--hidden` the hidden
+ones. Never delete a page to tidy the list.
+
 ## Job 0b - A page someone sent you, or following one
 
 A `/idea/<slug>?k=…` link from someone else is a page on their laptop. You take part

@@ -436,3 +436,51 @@ func TestAResolvedThreadLeavesADecisionAndReopeningTakesItBack(t *testing.T) {
 		t.Fatalf("reopened: %+v", id.Meta.Decisions)
 	}
 }
+
+func TestAHiddenPageKeepsItsChangeTimeAndComesBack(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	made, err := Create(dir, "", "Old plan", "# Old plan\n", Meta{Name: "OldPlan"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := SetHidden(dir, made.Meta.Slug, true)
+	if err != nil || !hidden.Meta.Hidden || !hidden.Meta.UpdatedAt.Equal(now) {
+		t.Fatalf("hidden = %+v err = %v", hidden.Meta, err)
+	}
+	if list := List(dir); len(list) != 1 || !list[0].Hidden {
+		t.Fatalf("the list forgot it is hidden: %+v", list)
+	}
+	shown, err := SetHidden(dir, made.Meta.Slug, false)
+	if err != nil || shown.Meta.Hidden {
+		t.Fatalf("shown = %+v err = %v", shown.Meta, err)
+	}
+	if _, err := SetHidden(dir, "nope", true); err == nil {
+		t.Error("a page that is not there was hidden")
+	}
+}
+
+func TestHidingAPageKeptInAWorkspaceStaysOnThisMachine(t *testing.T) {
+	dir, ws := t.TempDir(), t.TempDir()
+	made, err := Create(dir, "", "Shared plan", "# Shared\n", Meta{Name: "Shared"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MoveToWorkspace(dir, made.Meta.Slug, ws); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetHidden(dir, made.Meta.Slug, true); err != nil {
+		t.Fatal(err)
+	}
+	home, _ := Home(dir, made.Meta.Slug)
+	raw, err := os.ReadFile(filepath.Join(home, MetaName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "hidden") {
+		t.Errorf("the repository's copy says hidden: %s", raw)
+	}
+	if again, _ := Load(dir, made.Meta.Slug); again == nil || !again.Meta.Hidden {
+		t.Error("this machine forgot the page is hidden")
+	}
+}

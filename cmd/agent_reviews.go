@@ -35,7 +35,9 @@ reads it: the sorting is rules, so it costs no tokens.
 Answer one from here too:
 
   corgi agent reviews send <url> --verdict approve
-  corgi agent reviews merge <url>
+  corgi agent reviews merge <url>                     squash where the repository allows it
+  corgi agent reviews merge <url> --when-green        let the forge merge once the checks pass
+  corgi agent reviews update <url>                    bring the base branch into yours
   corgi agent reviews fix <url> --notes '[...]'      hand notes to the session on that branch
   corgi agent reviews fix-all <url>                  hand every open comment, failed check and conflict to it
   corgi agent reviews phone on "<device>"            let a phone review while this Mac is off
@@ -125,6 +127,9 @@ func reviewChangeText(c reviewChange) string {
 	if facts := strings.Join(reviewFacts(c.Checks, c.Review), " · "); facts != "" {
 		fmt.Fprintf(&b, "%s\n", facts)
 	}
+	if c.Merge != nil {
+		fmt.Fprintf(&b, "lands as: %s  %s <- %s\n", watch.MergeVerb(c.Merge.Method), firstNonEmpty(c.Merge.Base, "base"), firstNonEmpty(c.Merge.Branch, "branch"))
+	}
 	for _, o := range c.Open {
 		where := "on the pull request"
 		if o.Path != "" {
@@ -184,6 +189,11 @@ func runReviewCommand(cmd *cobra.Command, do, link string) {
 			req.Body, _ = f.GetString("body")
 		}
 	}
+	if f := cmd.Flags(); f.Lookup("method") != nil {
+		req.Method, _ = f.GetString("method")
+		req.WhenGreen, _ = f.GetBool("when-green")
+		req.Head, _ = f.GetString("head")
+	}
 	from, _ := cmd.Flags().GetString("from")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -213,9 +223,101 @@ is posted.`,
 
 var agentReviewsMergeCmd = &cobra.Command{
 	Use:   "merge <url>",
-	Short: "Merge a pull request of yours",
+	Short: "Merge a pull request of yours the way its repository's rules say: squash where it is allowed",
+	Long: `The way is read from the repository: squash when it allows squash, else a
+merge commit, else a rebase; on GitLab the project's squash setting decides.
+
+  corgi agent reviews merge <url>                    merge now, the repository's way
+  corgi agent reviews merge <url> --plan             say how it would land and what stands in the way; merge nothing
+  corgi agent reviews merge <url> --when-green       leave it to the forge once the checks pass
+  corgi agent reviews merge <url> --when-green --wait   and stay until it is merged
+  corgi agent reviews merge <url> --method rebase    another way, when the repository allows it
+  corgi agent reviews merge <url> --head 4f2a91c     only if that is still its newest commit`,
+	Args: cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		if plan, _ := cmd.Flags().GetBool("plan"); plan {
+			printMergePlan(args[0])
+			return
+		}
+		runReviewCommand(cmd, "merge", args[0])
+		if wait, _ := cmd.Flags().GetBool("wait"); wait {
+			waitUntilMerged(args[0])
+		}
+	},
+}
+
+var agentReviewsUpdateCmd = &cobra.Command{
+	Use:   "update <url>",
+	Short: "Bring the base branch into a pull request of yours that fell behind",
 	Args:  cobra.ExactArgs(1),
-	Run:   func(cmd *cobra.Command, args []string) { runReviewCommand(cmd, "merge", args[0]) },
+	Run:   func(cmd *cobra.Command, args []string) { runReviewCommand(cmd, "update", args[0]) },
+}
+
+func mergePlanFor(ctx context.Context, link string) (watch.MergePlan, error) {
+	dir := mustAgentDir()
+	link = watch.PullLink(strings.TrimSpace(link))
+	row, known := reviewRowFor(ctx, dir, link)
+	if !known {
+		return watch.MergePlan{}, fmt.Errorf("not a pull request of yours or one you were asked to review")
+	}
+	return forgeFor(dir, row.Workspace).MergePlan(ctx, link)
+}
+
+func mergePlanText(p watch.MergePlan) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s  %s <- %s\n", watch.MergeVerb(p.Method), firstNonEmpty(p.Base, "base"), firstNonEmpty(p.Branch, "branch"))
+	if len(p.Methods) > 1 {
+		fmt.Fprintf(&b, "also allowed: %s\n", strings.Join(p.Methods[1:], ", "))
+	}
+	switch {
+	case p.State == "merged":
+		b.WriteString("already merged\n")
+	case p.Queued:
+		b.WriteString("set to merge when the checks pass\n")
+	case len(p.Blockers) == 0:
+		b.WriteString("nothing stands in the way\n")
+	}
+	for _, blocker := range p.Blockers {
+		fmt.Fprintf(&b, "  in the way: %s\n", blocker)
+	}
+	if p.DeletesBranch {
+		b.WriteString("the branch is deleted after the merge\n")
+	}
+	return b.String()
+}
+
+func printMergePlan(link string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	plan, err := mergePlanFor(ctx, link)
+	if err != nil {
+		exitWithError("agent_reviews", fmt.Errorf("%s", firstLineOf(err.Error())), 1)
+	}
+	if utils.JSONOutput {
+		utils.PrintJSON(map[string]any{"merge": plan})
+		return
+	}
+	fmt.Print(mergePlanText(plan))
+}
+
+const mergeWaitLimit = 30 * time.Minute
+
+func waitUntilMerged(link string) {
+	deadline := time.Now().Add(mergeWaitLimit)
+	for time.Now().Before(deadline) {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		plan, err := mergePlanFor(ctx, link)
+		cancel()
+		if err == nil && plan.State == "merged" {
+			utils.Info("merged")
+			return
+		}
+		if err == nil && plan.State == "closed" {
+			exitWithError("agent_reviews", fmt.Errorf("closed without a merge"), 1)
+		}
+		time.Sleep(15 * time.Second)
+	}
+	exitWithError("agent_reviews", fmt.Errorf("not merged after %s; corgi agent reviews merge %s --plan says what stands in the way", mergeWaitLimit, link), 1)
 }
 
 var agentReviewsFixCmd = &cobra.Command{
@@ -270,7 +372,12 @@ func init() {
 	}
 	agentReviewsSendCmd.Flags().String("verdict", "comment", "approve, request or comment")
 	agentReviewsSendCmd.Flags().String("head", "", "The commit you read; refuses when the pull request moved on")
-	for _, c := range []*cobra.Command{agentReviewsSendCmd, agentReviewsFixCmd, agentReviewsFixAllCmd, agentReviewsMergeCmd} {
+	agentReviewsMergeCmd.Flags().String("method", "", "squash, merge or rebase; left out, the repository's own rule picks")
+	agentReviewsMergeCmd.Flags().Bool("when-green", false, "Leave the merge to the forge once the checks pass")
+	agentReviewsMergeCmd.Flags().Bool("wait", false, "Stay until the pull request is merged")
+	agentReviewsMergeCmd.Flags().Bool("plan", false, "Say how it would land and what stands in the way; merge nothing")
+	agentReviewsMergeCmd.Flags().String("head", "", "The commit you read; refuses when the pull request moved on")
+	for _, c := range []*cobra.Command{agentReviewsSendCmd, agentReviewsFixCmd, agentReviewsFixAllCmd, agentReviewsMergeCmd, agentReviewsUpdateCmd} {
 		c.Flags().String("from", "", "Which app sends it")
 		_ = c.Flags().MarkHidden("from")
 		agentReviewsCmd.AddCommand(c)

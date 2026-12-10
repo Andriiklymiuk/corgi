@@ -28,6 +28,7 @@ type localMeta struct {
 	BuildWhenApproved bool      `json:"buildWhenApproved,omitempty"`
 	Tasks             []int     `json:"tasks,omitempty"`
 	Plan              int       `json:"plan,omitempty"`
+	Hidden            bool      `json:"hidden,omitempty"`
 }
 
 func localPath(agentDir, slug string) string {
@@ -53,8 +54,8 @@ func shownHome(target string) string {
 
 func takeLocal(m *Meta) localMeta {
 	l := localMeta{Key: m.Key, KeyUntil: m.KeyUntil, ReadOnly: m.ReadOnly, Answering: m.Answering, Source: m.Source,
-		Workspace: m.Workspace, Auto: m.Auto, BuildWhenApproved: m.BuildWhenApproved, Tasks: m.Tasks, Plan: m.Plan}
-	m.Key, m.KeyUntil, m.ReadOnly, m.Answering, m.Source = "", time.Time{}, false, false, ""
+		Workspace: m.Workspace, Auto: m.Auto, BuildWhenApproved: m.BuildWhenApproved, Tasks: m.Tasks, Plan: m.Plan, Hidden: m.Hidden}
+	m.Key, m.KeyUntil, m.ReadOnly, m.Answering, m.Source, m.Hidden = "", time.Time{}, false, false, "", false
 	m.Workspace, m.Auto, m.BuildWhenApproved, m.Tasks, m.Plan = "", false, false, nil, 0
 	return l
 }
@@ -62,6 +63,7 @@ func takeLocal(m *Meta) localMeta {
 func (l localMeta) fill(m *Meta) {
 	m.Key, m.KeyUntil, m.ReadOnly, m.Answering, m.Source = l.Key, l.KeyUntil, l.ReadOnly, l.Answering, l.Source
 	m.Workspace, m.Auto, m.BuildWhenApproved, m.Tasks, m.Plan = l.Workspace, l.Auto, l.BuildWhenApproved, l.Tasks, l.Plan
+	m.Hidden = l.Hidden
 }
 
 func readLocal(agentDir, slug string) localMeta {
@@ -310,6 +312,19 @@ func freeSlug(agentDir, base string) string {
 		}
 	}
 	return ""
+}
+
+// SetHidden takes a page out of the lists on this machine, or puts it back.
+// The page's own change time stays as it was.
+func SetHidden(agentDir, slug string, hidden bool) (*Idea, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	id, err := Load(agentDir, slug)
+	if err != nil {
+		return nil, err
+	}
+	id.Meta.Hidden = hidden
+	return id, id.saveLocked(agentDir)
 }
 
 func Remove(agentDir, slug string) error {
