@@ -21,6 +21,7 @@ import (
 
 type Policy struct {
 	Workspace string
+	Root      string
 	AutoAllow string
 	DoneWhen  []string
 	CompactAt int
@@ -419,10 +420,16 @@ func (d *Daemon) gateDone(s sessions.Session) {
 	if d.Policy == nil || s.Cwd == "" || d.Sessions == nil {
 		return
 	}
-	cmds := d.Policy(s).DoneWhen
+	policy := d.Policy(s)
+	cmds := policy.DoneWhen
 	if len(cmds) == 0 || !hasWork(s) || s.Detail == "interrupted" {
 		return
 	}
+	dir, ok := gateDir(s.Cwd, policy.Root)
+	if !ok {
+		return
+	}
+	s.Cwd = dir
 	if !d.claimGate(s.ID) {
 		return
 	}
@@ -432,6 +439,39 @@ func (d *Daemon) gateDone(s sessions.Session) {
 		defer d.releaseGate(s.ID)
 		d.runGate(s, cmds)
 	}()
+}
+
+// gateDir is where a workspace's checks run for a session: the top of its
+// working tree, so a session in a subfolder or in a worktree is checked like
+// one at the root. A session in another repository that only sits inside the
+// workspace's folder is not checked: the checks are not written for it.
+func gateDir(cwd, root string) (string, bool) {
+	if root == "" {
+		return cwd, true
+	}
+	rootRepo := gitCommonDir(root)
+	if rootRepo == "" {
+		return cwd, true
+	}
+	if gitCommonDir(cwd) != rootRepo {
+		return "", false
+	}
+	if tree := workingTreeOf(cwd); tree != "" {
+		return tree, true
+	}
+	return cwd, true
+}
+
+func gitCommonDir(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+	if err != nil {
+		return strings.TrimSpace(string(out))
+	}
+	return resolved
 }
 
 func (d *Daemon) claimGate(id string) bool {

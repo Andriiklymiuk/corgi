@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -552,5 +553,38 @@ func TestAutoMergeIsArmedAfterAFixOnlyWhenTheWorkspaceSaysSo(t *testing.T) {
 	issue := watch.Event{Kind: watch.KindIssueNew, Ref: "ABC-1", URL: "https://linear.app/acme/issue/ABC-1"}
 	if said := d.armAfterFix(context.Background(), spec, issue, []string{"https://github.com/acme/api/pull/11"}); said != "" || len(asked) != 0 {
 		t.Fatalf("a new ticket's pull request was armed: %q %v", said, asked)
+	}
+}
+
+func TestTheDoneChecksRunAtTheTopOfTheSessionsOwnRepository(t *testing.T) {
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	git(root, "init", "-q")
+	sub := filepath.Join(root, "cmd")
+	nested := filepath.Join(root, "phone-app")
+	for _, dir := range []string{sub, nested} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(nested, "init", "-q")
+
+	if dir, ok := gateDir(sub, root); !ok || dir != root {
+		t.Fatalf("a subfolder is checked at the top of the repository, got %q %v", dir, ok)
+	}
+	if dir, ok := gateDir(nested, root); ok {
+		t.Fatalf("another repository inside the workspace folder is not checked, got %q", dir)
+	}
+	if dir, ok := gateDir(sub, ""); !ok || dir != sub {
+		t.Fatalf("with no workspace root the session's folder is kept, got %q %v", dir, ok)
+	}
+	plain := t.TempDir()
+	if dir, ok := gateDir(plain, plain); !ok || dir != plain {
+		t.Fatalf("a workspace that is not a repository keeps the session's folder, got %q %v", dir, ok)
 	}
 }
