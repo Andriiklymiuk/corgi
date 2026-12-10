@@ -1187,3 +1187,23 @@ func TestClaudeCodeGivingUpItsWaitMakesTheSessionDueNow(t *testing.T) {
 		t.Fatalf("a working session has nothing to resume: %+v", s)
 	}
 }
+
+func TestAListenerMayAskTheBoardBack(t *testing.T) {
+	r := newTestRegistry(t)
+	asked := 0
+	r.OnTransition = func(Session, Status, Status, time.Time) { asked += len(r.Sessions()) }
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.Apply(ev("SessionStart", "s1", 0))
+		r.Apply(ev("UserPromptSubmit", "s1", time.Second))
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the board waits on its own lock while its listener reads it")
+	}
+	if asked != 2 {
+		t.Fatalf("the listener read the board %d times, want 2", asked)
+	}
+}

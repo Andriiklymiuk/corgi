@@ -3,6 +3,7 @@ package helpers
 import (
 	"embed"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,14 +30,24 @@ func Names() []string {
 
 func Describe(name string) string { return descriptions[name] }
 
+var builtIn = map[string]func(args []string, stdout, stderr io.Writer) int{
+	"mine-sessions": MineSessions,
+}
+
 func Source(name string) ([]byte, error) {
 	if _, ok := descriptions[name]; !ok {
 		return nil, fmt.Errorf("no helper %q - there is %s", name, strings.Join(Names(), ", "))
+	}
+	if _, ok := builtIn[name]; ok {
+		return nil, fmt.Errorf("%s is part of corgi itself, it has no script", name)
 	}
 	return scripts.ReadFile(strings.ReplaceAll(name, "-", "_") + ".py")
 }
 
 func Run(name string, args []string) (int, error) {
+	if run, ok := builtIn[name]; ok {
+		return run(args, os.Stdout, os.Stderr), nil
+	}
 	source, err := Source(name)
 	if err != nil {
 		return 2, err

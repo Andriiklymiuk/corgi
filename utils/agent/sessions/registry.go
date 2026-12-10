@@ -28,6 +28,7 @@ type Registry struct {
 	PullFor    func(link string) (PullFacts, bool)
 
 	mu        sync.Mutex
+	afterLock []func()
 	saveMu    sync.Mutex
 	path      string
 	sessions  map[string]*Session
@@ -237,7 +238,7 @@ func (r *Registry) Load() {
 		return
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	size := r.board.Size
 	r.board = NewBoard(size)
 	for i := range st.Sessions {
@@ -266,12 +267,12 @@ func (r *Registry) Save() error {
 	defer r.saveMu.Unlock()
 	r.mu.Lock()
 	if !r.dirty {
-		r.mu.Unlock()
+		r.unlock()
 		return nil
 	}
 	r.dirty = false
 	st := r.snapshotLocked(time.Now())
-	r.mu.Unlock()
+	r.unlock()
 	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
 		return err
 	}
@@ -284,7 +285,7 @@ func (r *Registry) Save() error {
 
 func (r *Registry) Resize(size int) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	if size == r.board.Size {
 		return
 	}
@@ -297,7 +298,7 @@ func (r *Registry) Apply(ev Event) bool {
 		return false
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	now := ev.At
 	if now.IsZero() {
 		now = time.Now()
@@ -613,7 +614,17 @@ func (r *Registry) setStatus(s *Session, st Status, now time.Time) {
 		s.Resumes = 0
 	}
 	if r.OnTransition != nil {
-		r.OnTransition(*s, from, st, now)
+		told, tell := *s, r.OnTransition
+		r.afterLock = append(r.afterLock, func() { tell(told, from, st, now) })
+	}
+}
+
+func (r *Registry) unlock() {
+	run := r.afterLock
+	r.afterLock = nil
+	r.mu.Unlock()
+	for _, f := range run {
+		f()
 	}
 }
 
@@ -645,7 +656,7 @@ func (r *Registry) rememberEndedLocked(s *Session, now time.Time) {
 
 func (r *Registry) LookupEnded(ref string) (Session, bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return Session{}, false
@@ -660,7 +671,7 @@ func (r *Registry) LookupEnded(ref string) (Session, bool) {
 
 func (r *Registry) Reap(alive func(pid int) bool, now time.Time) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	changed := false
 	for _, s := range r.sortedLocked() {
 		if s.Status == StatusGone {
@@ -687,7 +698,7 @@ func (r *Registry) Reap(alive func(pid int) bool, now time.Time) bool {
 
 func (r *Registry) Sweep(now time.Time) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	changed := false
 	for _, s := range r.sessions {
 		if s.Status != StatusWorking && s.Status != StatusDone && s.Status != StatusUnknown {
@@ -716,7 +727,7 @@ func (r *Registry) Sweep(now time.Time) bool {
 
 func (r *Registry) SetWindows(windows []Window) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	next := make(map[string]Window, len(windows))
 	for _, w := range windows {
 		if w.ID != "" {
@@ -883,7 +894,7 @@ func containsInt(list []int, n int) bool {
 
 func (r *Registry) Pin(index int, on bool) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	if !r.board.Pin(index, on) {
 		return false
 	}
@@ -899,7 +910,7 @@ func (r *Registry) Pin(index int, on bool) bool {
 
 func (r *Registry) Dismiss(ref string, now time.Time) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return err
@@ -918,7 +929,7 @@ func (r *Registry) Dismiss(ref string, now time.Time) error {
 
 func (r *Registry) SetNote(ref, note string) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return err
@@ -937,7 +948,7 @@ func (r *Registry) SetNote(ref, note string) error {
 
 func (r *Registry) SetDrift(id string, reasons []string) (changed, began bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok {
 		return false, false
@@ -953,7 +964,7 @@ func (r *Registry) SetDrift(id string, reasons []string) (changed, began bool) {
 
 func (r *Registry) SetChanges(id string, c *Changes, overlap []Overlap) (changed, crossed bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok {
 		return false, false
@@ -973,7 +984,7 @@ func (r *Registry) SetChanges(id string, c *Changes, overlap []Overlap) (changed
 
 func (r *Registry) SetBehind(id string, b *Behind) (changed bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok {
 		return false
@@ -1000,7 +1011,7 @@ func (r *Registry) SetBehind(id string, b *Behind) (changed bool) {
 
 func (r *Registry) MainMovedTold(id string, rebased bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok || s.Behind == nil {
 		return
@@ -1014,7 +1025,7 @@ func (r *Registry) MainMovedTold(id string, rebased bool) {
 
 func (r *Registry) SetHeadless(id string, running bool, errText string, now time.Time) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	h := r.headlessLocked(id)
 	if h == nil {
 		return
@@ -1048,7 +1059,7 @@ func (r *Registry) headlessLocked(id string) *Headless {
 
 func (r *Registry) SetGate(id string, ok bool, cmd string, now time.Time) int {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, exists := r.sessions[id]
 	if !exists {
 		return 0
@@ -1070,7 +1081,7 @@ func (r *Registry) SetGate(id string, ok bool, cmd string, now time.Time) int {
 
 func (r *Registry) Compacted(id string, now time.Time) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok {
 		return
@@ -1082,7 +1093,7 @@ func (r *Registry) Compacted(id string, now time.Time) {
 
 func (r *Registry) SetSpend(id string, sp Spend, fallback int64) (changed, crossed bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok {
 		return false, false
@@ -1104,7 +1115,7 @@ func (r *Registry) SetSpend(id string, sp Spend, fallback int64) (changed, cross
 
 func (r *Registry) SetCap(ref string, tokens int64) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return err
@@ -1130,7 +1141,7 @@ func overlapKey(o []Overlap) string {
 
 func (r *Registry) PlanResume(id string, at time.Time) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok || s.Status != StatusLimited || s.ResumeAt.Equal(at) {
 		return false
@@ -1141,7 +1152,7 @@ func (r *Registry) PlanResume(id string, at time.Time) bool {
 
 func (r *Registry) MarkResumed(id string) (Session, bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, ok := r.sessions[id]
 	if !ok {
 		return Session{}, false
@@ -1153,7 +1164,7 @@ func (r *Registry) MarkResumed(id string) (Session, bool) {
 
 func (r *Registry) SetAccounts(accounts []Account) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	for i := range accounts {
 		accounts[i].Sessions = 0
 		for _, s := range r.sessions {
@@ -1173,7 +1184,7 @@ func (r *Registry) SetAccounts(accounts []Account) bool {
 // SetPeers replaces the other laptops' boards; true when anything changed.
 func (r *Registry) SetPeers(list []PeerBoard) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	// SeenAt moves every minute; it alone does not republish the board.
 	a, _ := json.Marshal(withoutSeen(r.peers))
 	b, _ := json.Marshal(withoutSeen(list))
@@ -1229,13 +1240,13 @@ func sameWindowForecast(a, b *usage.WindowForecast) bool {
 
 func (r *Registry) Peers() []PeerBoard {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	return append([]PeerBoard(nil), r.peers...)
 }
 
 func (r *Registry) Sessions() []Session {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	var out []Session
 	for _, s := range r.sortedLocked() {
 		c := *s
@@ -1247,7 +1258,7 @@ func (r *Registry) Sessions() []Session {
 
 func (r *Registry) Page(direction int) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	if !r.board.Page(direction) {
 		return false
 	}
@@ -1257,7 +1268,7 @@ func (r *Registry) Page(direction int) bool {
 
 func (r *Registry) Adopt(procs []proc.Process, cwd func(pid int) string, now time.Time) int {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	known := map[int]bool{}
 	for _, s := range r.sessions {
 		known[s.ClaudePID] = true
@@ -1322,7 +1333,7 @@ var ErrNoSession = errors.New("no such session")
 
 func (r *Registry) Focus(ref string) (FocusTarget, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return FocusTarget{}, err
@@ -1350,7 +1361,7 @@ func (r *Registry) PendingAnswerConfirmed(ref, answer string) (string, error) {
 
 func (r *Registry) pendingAnswer(ref, answer string, confirmed bool) (string, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return "", err
@@ -1377,7 +1388,7 @@ func (r *Registry) pendingAnswer(ref, answer string, confirmed bool) (string, er
 // ends the turn without a hook, so without this the row would ask forever.
 func (r *Registry) Denied(ref string, now time.Time) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil || s.Status != StatusNeedsInput || s.Pending == nil {
 		return false
@@ -1412,7 +1423,7 @@ func (h Host) Answerable() string {
 
 func (r *Registry) InterruptKeys(ref string) (string, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return "", err
@@ -1425,7 +1436,7 @@ func (r *Registry) InterruptKeys(ref string) (string, error) {
 
 func (r *Registry) ReadBy(ref string, now time.Time) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return err
@@ -1440,7 +1451,7 @@ func (r *Registry) ReadBy(ref string, now time.Time) error {
 
 func (r *Registry) AutoAllowed(ref string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return
@@ -1451,7 +1462,7 @@ func (r *Registry) AutoAllowed(ref string) {
 
 func (r *Registry) Interrupted(ref string, now time.Time) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil || s.Status != StatusWorking {
 		return false
@@ -1477,7 +1488,7 @@ var riskyCommand = regexp.MustCompile(`(?i)(^|\s)(rm|sudo|mkfs|dd|shutdown|reboo
 
 func (r *Registry) RecordFocus(id string, err error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s := r.sessions[id]
 	if s == nil {
 		return
@@ -1499,7 +1510,7 @@ func (r *Registry) RecordFocus(id string, err error) {
 
 func (r *Registry) SetMuted(until time.Time) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	if r.mutedUntil.Equal(until) {
 		return false
 	}
@@ -1510,7 +1521,7 @@ func (r *Registry) SetMuted(until time.Time) bool {
 
 func (r *Registry) SetNotice(err error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	msg := ""
 	if err != nil {
 		msg = err.Error()
@@ -1523,7 +1534,7 @@ var ErrNoWindow = errors.New("no editor window connected - open a folder in VS C
 
 func (r *Registry) NewSessionTarget(windowID string) (FocusTarget, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	var w Window
 	var ok bool
 	if windowID != "" {
@@ -1552,7 +1563,7 @@ func (r *Registry) NewSessionTarget(windowID string) (FocusTarget, error) {
 
 func (r *Registry) Lookup(ref string) (Session, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	s, err := r.lookupLocked(ref)
 	if err != nil {
 		return Session{}, err
@@ -1610,7 +1621,7 @@ func slotRef(ref string) (int, bool) {
 
 func (r *Registry) Snapshot(now time.Time) State {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	return r.snapshotLocked(now)
 }
 

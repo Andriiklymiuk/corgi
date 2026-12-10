@@ -62,7 +62,7 @@ type Work struct {
 
 func (r *Registry) SetWork(w Work) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer r.unlock()
 	was, _ := json.Marshal(r.work)
 	now, _ := json.Marshal(w)
 	if string(was) == string(now) {

@@ -106,6 +106,54 @@ describe('corgi-guard', () => {
     expect((sed.context ?? []).join(' ')).toContain('BSD sed')
   })
 
+  test('a line refused for its rm or its .env read is told to send the rest alone', async ($, on) => {
+    on('tool.call', { tool: 'Bash' }, (_$, e) => ({
+      isError: true as const,
+      result: 'failed',
+      text: `Permission to use Bash with command ${e.tool === 'Bash' ? e.command.slice(0, 40) : ''} has been denied.`,
+    }))
+    const clone = await $.tool.call({ tool: 'Bash', command: 'cd /tmp && rm -rf api-7 && git clone -q https://example.test/acme/api.git api-7' })
+    expect((clone.context ?? []).join(' ')).toContain('fresh path')
+    const env = await $.tool.call({ tool: 'Bash', command: "sed -n 1,20p scripts/e2e.js; sed 's/=.*/=<hidden>/' .env.e2e" })
+    expect((env.context ?? []).join(' ')).toContain('corgi env')
+    const other = await $.tool.call({ tool: 'Bash', command: 'git push --force origin main' })
+    expect(other.context ?? []).toEqual([])
+  })
+
+  test('an edit that adds comment lines is told the rule, and one that adds none is left alone', async ($, on) => {
+    on('tool.call', { tool: 'Edit' }, () => ({ result: {}, text: 'ok' }))
+    on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
+    const added = await $.tool.call({
+      tool: 'Edit',
+      file_path: '/work/api/gate.go',
+      old_string: '// gate holds the lock\nfunc gateDir(cwd string) string {',
+      new_string: '// gate holds the lock\n// gateDir is where the checks run for a session.\n//go:noinline\nfunc gateDir(cwd string) string {',
+    })
+    expect((added.context ?? []).join(' ')).toContain('`// gateDir is where the checks run for a session.`')
+    expect((added.context ?? []).join(' ')).not.toContain('holds the lock')
+    expect((added.context ?? []).join(' ')).not.toContain('noinline')
+    const plain = await $.tool.call({ tool: 'Edit', file_path: '/work/api/gate.go', old_string: 'return a', new_string: 'return a + "/" // joined' })
+    expect(plain.context ?? []).toEqual([])
+    const prose = await $.tool.call({ tool: 'Edit', file_path: '/work/api/README.md', old_string: 'x', new_string: '# Heading\n// not code' })
+    expect(prose.context ?? []).toEqual([])
+    const script = "python3 - <<'EOF'\np='app/lib/tool_call.rb'\ns=open(p).read()\na=\"\"\"      def initialize(tool)\"\"\"\nb=\"\"\"      # What leaves in a tool answer.\n      def self.scrubbed(data)\"\"\"\n# swap\nopen(p,'w').write(s.replace(a,b))\nEOF"
+    const viaScript = await $.tool.call({ tool: 'Bash', command: script })
+    expect((viaScript.context ?? []).join(' ')).toContain('`# What leaves in a tool answer.`')
+    expect((viaScript.context ?? []).join(' ')).not.toContain('swap')
+    const docs = await $.tool.call({ tool: 'Bash', command: "python3 - <<'EOF'\nopen('README.md','w').write('''\n# Title\n''')\nEOF" })
+    expect(docs.context ?? []).toEqual([])
+  })
+
+  test('a closed sprint says the move is done and not to send it again', async ($, on) => {
+    on('tool.call', { tool: 'mcp__tracker__transitionIssue' }, () => ({
+      isError: true as const,
+      result: 'failed',
+      text: 'Issue ABC-1 was transitioned but assigning it to sprint 7 failed: You must specify a sprint which has not been completed.',
+    }))
+    const moved = await $.tool.call({ tool: 'mcp__tracker__transitionIssue', issue: 'ABC-1', sprintId: 7 })
+    expect((moved.context ?? []).join(' ')).toContain('do not send it again')
+  })
+
   test('a file that only mentions an error gets no hint', async ($, on) => {
     on('tool.call', { tool: 'Bash' }, () => ({
       result: { stdout: '', stderr: '', interrupted: false },
@@ -113,6 +161,8 @@ describe('corgi-guard', () => {
     }))
     const ran = await $.tool.call({ tool: 'Bash', command: 'cat hooks/rules.ts' })
     expect(ran.context ?? []).toEqual([])
+    const report = await $.tool.call({ tool: 'Bash', command: 'cut -c1-200 report.txt' })
+    expect(report.context ?? []).toEqual([])
   })
 
   test('a python script that wants PIL is pointed at sips and magick', async ($, on) => {

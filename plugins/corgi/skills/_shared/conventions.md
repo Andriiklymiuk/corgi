@@ -281,8 +281,8 @@ These fail or get refused, unattended or not, and each one costs a turn:
   notification says when it is done.
 - **Anything touching `.env`.** `grep`, `head`, `cat`, `cp`, `sed`, even `ls` on an `.env` file is
   denied in a hardened workspace, and one such word sinks the whole chained command. Read
-  `.env.example`, the compose file or the deploy config; let the repo's own script write a new
-  one. Keep this away from a long chain.
+  `.env.example`, the compose file or the deploy config, or ask `corgi env <service>` for the
+  names and where each comes from (values masked); let the repo's own script write a new one. Keep this away from a long chain.
 - **A removal built from a variable or a glob** (`rm -rf "$DIR"/*`): the safety check stops it.
   Name the literal path, or move it aside.
 - **On zsh, bash habits break** (zsh is the macOS default; `echo $0` names the shell). `$var` does not split: `set -- $pair` and `for x in $list`

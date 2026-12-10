@@ -56,8 +56,8 @@ and run `corgi docs commands <the skill>` after any edit that names a corgi comm
 1. **Read the primary source, not your memory of it.** Default to this session. For more, run
    `corgi agent helper mine-sessions --last 30` (the program ships inside corgi; if corgi does not know `helper`, run `corgi upd` first; it reads every
    `~/.claude*/projects`, only sessions a person typed in; for one workspace add `--root <its account>/projects --project <its folder>`,
-   for one week `--days 7`, as a routine's prompt names them; never search the home folder for the script or the transcripts): tool errors, the same
-   failing call sent twice, skill use, and each place a person may have stepped in, with what the agent
+   for one week `--days 7`, as a routine's prompt names them; never search the home folder for the script or the transcripts): tool errors (each with one `<session>:<line>` to `--show`, which prints the command that ran), the same
+   failing call sent twice, the calls a person stopped, skill use, and each place a person may have stepped in, with what the agent
    did before and answered after. Its output holds real project data and stays out of the skill. In a corgi
    workspace, the unattended runs count too: `corgi agent selfcheck --workspace .`,
    `corgi agent history --workspace . --json`, and a run's own log with `corgi agent history log <ref>`.
