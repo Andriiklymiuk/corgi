@@ -257,3 +257,32 @@ func TestGitignoreGainsTheNewPathWithoutLosingTheOld(t *testing.T) {
 		t.Errorf("a file naming neither path is left alone, got %q", got)
 	}
 }
+
+func TestCorgiGitignoreRule(t *testing.T) {
+	rule := func(gitignore string, dirs ...string) string {
+		dir := t.TempDir()
+		for _, d := range dirs {
+			os.MkdirAll(filepath.Join(dir, d), 0o755)
+		}
+		if gitignore != "" {
+			os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(gitignore), 0o644)
+		}
+		return CorgiGitignoreRule(dir)
+	}
+	cases := []struct {
+		name, gitignore, want string
+		dirs                  []string
+	}{
+		{name: "no gitignore", want: ".corgi/"},
+		{name: "already whole folder", gitignore: "node_modules\n.corgi/\n"},
+		{name: "whole folder without slash", gitignore: "/.corgi\n"},
+		{name: "only narrow rules", gitignore: ".corgi/corgi_services/*\ncorgi_services/*\n", want: ".corgi/"},
+		{name: "legacy layout", dirs: []string{"corgi_services"}, want: "corgi_services/*"},
+		{name: "legacy layout already ignored", gitignore: "corgi_services/*\n", dirs: []string{"corgi_services"}},
+	}
+	for _, c := range cases {
+		if got := rule(c.gitignore, c.dirs...); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

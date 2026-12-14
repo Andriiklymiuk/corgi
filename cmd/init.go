@@ -92,14 +92,11 @@ func runInit(cmd *cobra.Command, _ []string) {
 		)
 	}
 
-	filesToIgnore := []string{
-		"# Added by corgi cli",
-		utils.CorgiServicesRel() + "/*",
-		".env*",
+	_ = addFileToGitignore("# Added by corgi cli")
+	if rule := utils.CorgiGitignoreRule(utils.CorgiComposePathDir); rule != "" {
+		_ = appendToGitignore(rule)
 	}
-	filesToIgnore = getGitignoreServicePath(corgi.Services, filesToIgnore)
-
-	for _, fileToIgnore := range filesToIgnore {
+	for _, fileToIgnore := range getGitignoreServicePath(corgi.Services, []string{".env*"}) {
 		_ = addFileToGitignore(fileToIgnore)
 	}
 
@@ -515,9 +512,19 @@ func maybeRunNestedCorgiInit(service utils.Service) {
 }
 
 func addFileToGitignore(fileToIgnore string) error {
-	gitignorePath := fmt.Sprintf("%s/%s", utils.CorgiComposePathDir, ".gitignore")
+	content, err := os.ReadFile(filepath.Join(utils.CorgiComposePathDir, ".gitignore"))
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("couldn't read .gitignore file, error: %s", err)
+	}
+	if strings.Contains(string(content), fileToIgnore) {
+		return nil
+	}
+	return appendToGitignore(fileToIgnore)
+}
+
+func appendToGitignore(line string) error {
 	f, err := os.OpenFile(
-		gitignorePath,
+		filepath.Join(utils.CorgiComposePathDir, ".gitignore"),
 		os.O_APPEND|os.O_CREATE|os.O_WRONLY,
 		0644,
 	)
@@ -525,25 +532,8 @@ func addFileToGitignore(fileToIgnore string) error {
 		return fmt.Errorf("couldn't open .gitignore file, error: %s", err)
 	}
 	defer f.Close()
-
-	content, err := os.ReadFile(
-		gitignorePath,
-	)
-	if err != nil {
-		return fmt.Errorf("couldn't read .gitignore file, error: %s", err)
-	}
-
-	if !strings.Contains(string(content), fileToIgnore) {
-		_, err := f.WriteString(fmt.Sprintf(`
-%s`, fileToIgnore))
-		if err != nil {
-			return fmt.Errorf(
-				"couldn't add %s to .gitignore, error: %s",
-				fileToIgnore,
-				err,
-			)
-		}
-		defer f.Close()
+	if _, err := f.WriteString("\n" + line); err != nil {
+		return fmt.Errorf("couldn't add %s to .gitignore, error: %s", line, err)
 	}
 	return nil
 }

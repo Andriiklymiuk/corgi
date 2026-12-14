@@ -234,6 +234,21 @@ func retargetGitignore(composeDir string) {
 	_ = os.WriteFile(path, []byte(strings.Join(out, "\n")), 0o644)
 }
 
+func CorgiGitignoreRule(composeDir string) string {
+	data, _ := os.ReadFile(filepath.Join(composeDir, ".gitignore"))
+	lines := strings.Split(string(data), "\n")
+	if ignoresCorgiDir(lines) {
+		return ""
+	}
+	if CorgiServicesRelIn(composeDir) == CorgiServicesName {
+		if hasRule(lines, CorgiServicesName+"/*") {
+			return ""
+		}
+		return CorgiServicesName + "/*"
+	}
+	return CorgiDirName + "/"
+}
+
 func legacyRule(line string) (bare string, negate bool, ok bool) {
 	bare = strings.TrimSpace(line)
 	negate = strings.HasPrefix(bare, "!")
