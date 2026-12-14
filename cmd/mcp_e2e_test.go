@@ -372,3 +372,22 @@ func TestTheReplayGuardIsPerDevice(t *testing.T) {
 		t.Fatal("the same device again is a replay")
 	}
 }
+
+func TestEveryLaunchRouteSaysWhetherAViewerReadsIt(t *testing.T) {
+	for path := range launchRoutes {
+		if viewerReads[path] == viewerNeverReads[path] {
+			t.Errorf("%s: list it in viewerReads or in viewerNeverReads, one of the two", path)
+		}
+	}
+	for path := range viewerNeverReads {
+		if viewerMay(http.MethodGet, path) {
+			t.Errorf("a read-only device reads %s", path)
+		}
+	}
+	if viewerMay(http.MethodGet, "/launch/a-route-added-later") {
+		t.Errorf("a route nobody listed is open to a read-only device")
+	}
+	if viewerMay(http.MethodPost, "/launch/board") {
+		t.Errorf("a read-only device may POST")
+	}
+}

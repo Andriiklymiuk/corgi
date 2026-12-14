@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"andriiklymiuk/corgi/utils/atomicfile"
+	"andriiklymiuk/corgi/utils/secretmask"
 )
 
 var ExpoEndpoint = "https://exp.host/--/api/v2/push/send"
@@ -248,7 +249,7 @@ func expoMessages(tokens []Token, m Message, now time.Time) ([]Token, []expoMess
 			continue
 		}
 		sent = append(sent, t)
-		msgs = append(msgs, expoMessage{To: t.Token, Title: m.Title, Body: m.Body, Sound: "default", Priority: "high",
+		msgs = append(msgs, expoMessage{To: t.Token, Title: secretmask.Keys(m.Title), Body: secretmask.Keys(m.Body), Sound: "default", Priority: "high",
 			CategoryID: m.Category, Data: data, ThreadID: m.Thread, ChannelID: channelFor(m.Category)})
 	}
 	return sent, msgs

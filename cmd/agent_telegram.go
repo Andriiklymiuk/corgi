@@ -16,6 +16,7 @@ import (
 	"andriiklymiuk/corgi/utils/agent/daemon"
 	"andriiklymiuk/corgi/utils/agent/sessions"
 	"andriiklymiuk/corgi/utils/agent/workspace"
+	"andriiklymiuk/corgi/utils/secretmask"
 )
 
 var telegramAPIBase = "https://api.telegram.org"
@@ -478,7 +479,7 @@ func (t *telegramControl) send(text string) { t.sendCtx(context.Background(), te
 
 func (t *telegramControl) sendCtx(ctx context.Context, text string) {
 	payload, err := json.Marshal(map[string]any{
-		"chat_id": t.chatID, "text": text, "disable_web_page_preview": true,
+		"chat_id": t.chatID, "text": secretmask.Keys(text), "disable_web_page_preview": true,
 	})
 	if err != nil {
 		return

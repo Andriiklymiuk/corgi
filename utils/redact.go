@@ -1,6 +1,10 @@
 package utils
 
-import "regexp"
+import (
+	"regexp"
+
+	"andriiklymiuk/corgi/utils/secretmask"
+)
 
 var (
 	redactAssignRe  = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|anon[_-]?key|service[_-]?role|credential)[A-Za-z0-9_.-]*)(\s*[:=]\s*)("?)([^"\s]{4,})`)
@@ -18,7 +22,7 @@ func RedactLine(s string) string {
 	s = redactURLCredRe.ReplaceAllString(s, "${1}"+redactMask+"${3}")
 	s = redactAWSKeyRe.ReplaceAllString(s, redactMask)
 	s = redactJWTRe.ReplaceAllString(s, redactMask)
-	return s
+	return secretmask.Keys(s)
 }
 
 func RedactBytes(b []byte) []byte {

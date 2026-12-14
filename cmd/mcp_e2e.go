@@ -221,14 +221,92 @@ func peerMay(method, path string) bool {
 	return false
 }
 
+var viewerReads = map[string]bool{
+	"/launch/answer":       true,
+	"/launch/ask":          true,
+	"/launch/attempts":     true,
+	"/launch/board":        true,
+	"/launch/bots":         true,
+	"/launch/brief":        true,
+	"/launch/card":         true,
+	"/launch/carry":        true,
+	"/launch/connector":    true,
+	"/launch/cost":         true,
+	"/launch/devices":      true,
+	"/launch/events":       true,
+	"/launch/fresh":        true,
+	"/launch/history":      true,
+	"/launch/idea":         true,
+	"/launch/ideas":        true,
+	"/launch/inbox/ignore": true,
+	"/launch/info":         true,
+	"/launch/interrupt":    true,
+	"/launch/kanban":       true,
+	"/launch/left":         true,
+	"/launch/lid":          true,
+	"/launch/mute":         true,
+	"/launch/new":          true,
+	"/launch/peers":        true,
+	"/launch/peers/invite": true,
+	"/launch/peers/join":   true,
+	"/launch/peers/pack":   true,
+	"/launch/peers/pulse":  true,
+	"/launch/peers/tasks":  true,
+	"/launch/peers/wake":   true,
+	"/launch/plans":        true,
+	"/launch/profiles":     true,
+	"/launch/pull":         true,
+	"/launch/push":         true,
+	"/launch/refresh":      true,
+	"/launch/reviews":      true,
+	"/launch/rooms":        true,
+	"/launch/scorecard":    true,
+	"/launch/screen/hands": true,
+	"/launch/send":         true,
+	"/launch/session/keys": true,
+	"/launch/stack":        true,
+	"/launch/start":        true,
+	"/launch/status":       true,
+	"/launch/stop":         true,
+	"/launch/stream":       true,
+	"/launch/task":         true,
+	"/launch/task/comment": true,
+	"/launch/task/finish":  true,
+	"/launch/task/next":    true,
+	"/launch/task/renew":   true,
+	"/launch/ticket":       true,
+	"/launch/timeline":     true,
+	"/launch/timings":      true,
+	"/launch/undo":         true,
+	"/launch/upload":       true,
+	"/launch/watch":        true,
+	"/launch/watch-status": true,
+	"/launch/work-on":      true,
+	"/launch/workspaces":   true,
+}
+
+var viewerNeverReads = map[string]bool{
+	"/launch/diff":              true,
+	"/launch/doctor":            true,
+	"/launch/picture":           true,
+	"/launch/preview":           true,
+	"/launch/reviews/change":    true,
+	"/launch/reviews/grant":     true,
+	"/launch/run":               true,
+	"/launch/screen":            true,
+	"/launch/screen/agent":      true,
+	"/launch/screen/do":         true,
+	"/launch/screen/hands/next": true,
+	"/launch/screen/host":       true,
+	"/launch/screen/peer":       true,
+	"/launch/screen/settings":   true,
+	"/launch/screen/verify":     true,
+	"/launch/session/screen":    true,
+	"/launch/sessions":          true,
+	"/launch/terminal":          true,
+	"/launch/transcript":        true,
+}
+
 func viewerMay(method, path string) bool {
-	if method != http.MethodGet {
-		return false
-	}
-	switch path {
-	case "/launch/transcript", "/launch/picture", "/launch/doctor", "/launch/sessions", "/launch/preview", "/launch/diff", "/launch/reviews/change", "/launch/reviews/grant", "/launch/run",
-		"/launch/screen", "/launch/screen/host", "/launch/screen/verify", "/launch/screen/settings", "/launch/terminal", "/launch/screen/peer", "/launch/session/screen", "/launch/screen/hands/next", "/launch/screen/do", "/launch/screen/agent":
-		return false
-	}
-	return true
+	return method == http.MethodGet && viewerReads[path]
 }

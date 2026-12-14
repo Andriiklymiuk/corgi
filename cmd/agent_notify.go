@@ -17,6 +17,7 @@ import (
 
 	"andriiklymiuk/corgi/utils"
 	"andriiklymiuk/corgi/utils/agent/sendgate"
+	"andriiklymiuk/corgi/utils/secretmask"
 )
 
 // notifyGate meters every webhook notification, shared with the Slack poster's
@@ -243,6 +244,7 @@ func webhookShapeFor(host string) string {
 }
 
 func buildNotifyRequest(shape, target, title, body, link string) (*http.Request, error) {
+	title, body = secretmask.Keys(title), secretmask.Keys(body)
 	if link = awayLink(link); link != "" && strings.Contains(body, link) {
 		link = ""
 	}
