@@ -1686,7 +1686,7 @@ func init() {
 	f.String(watchFlagAfterMerge, "", "Move the ticket to this column once every pull request of its run is merged - a name from `corgi agent watch board`; empty leaves it where it is")
 	f.String(watchFlagAfterMergeSubtasks, "", "Where a subtask goes instead when its pull request merges (Done, say); empty means the same column as --after-merge")
 	f.Bool("bots", false, "Comments from bot accounts count too (a review bot whose findings are to be fixed); off, a bot is not a person waiting")
-	f.Bool("approve", false, "An unattended review of a pull request I was asked to review may approve it when nothing blocks and the risk card allows")
+	f.Bool("approve", false, "An unattended review of a pull request I was asked to review approves it when nothing blocks and the risk score is under 7; without this it posts findings only")
 	f.Bool(watchFlagHandOver, false, "Type a review comment, a red build or an asked-for review into the session already on that branch")
 	f.Bool("errors", false, "Take new errors into the inbox, from Sentry and from alert webhooks; you pick which to work on (--auto-for errors runs them by itself)")
 	f.String("sentry-org", "", "Sentry organization to read new errors from (implies --errors); the token: corgi agent watch auth sentry")

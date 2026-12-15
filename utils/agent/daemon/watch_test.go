@@ -495,11 +495,36 @@ func TestAReviewRequestApprovesOnlyWhenTheWorkspaceSaysSo(t *testing.T) {
 		t.Fatalf("off by default: %q", off)
 	}
 	on := fixArgsWith(WatchSpec{Workspace: "api", Dir: t.TempDir(), Approve: true}, e, "")[1]
-	if !strings.Contains(on, "approve it on my behalf only when the review has no blocking finding") || strings.Contains(on, approveClause) {
+	if !strings.Contains(on, "approve it on my behalf when the review has no blocking finding") || strings.Contains(on, approveClause) {
 		t.Fatalf("with --approve: %q", on)
 	}
 	if !strings.Contains(on, "Never ask a question") {
 		t.Fatal("an unattended run is told nobody answers")
+	}
+}
+
+func TestAReviewNeverPraisesWhatItDoesNotApprove(t *testing.T) {
+	link := "https://gitlab.com/acme/api/-/merge_requests/7"
+	for _, e := range []watch.Event{
+		{Kind: watch.KindReviewRequested, Ref: "acme/api!7", URL: link, Author: "sam"},
+		{Kind: watch.KindChatMention, Source: "slack", Author: "sam", Body: "can you look?", Links: []string{link}},
+	} {
+		off := withApprove(fixPrompt(e), false)
+		on := withApprove(fixPrompt(e), true)
+		for name, prompt := range map[string]string{"off": off, "on": on} {
+			if strings.Contains(prompt, "If it is good, say so") {
+				t.Errorf("%s, approve %s: asks for praise whatever the approval: %q", e.Kind, name, prompt)
+			}
+			if !strings.Contains(prompt, "no \"looks good\"") {
+				t.Errorf("%s, approve %s: an unapproved review may still say it is good: %q", e.Kind, name, prompt)
+			}
+		}
+		if strings.Contains(on, "auto-approve: yes") {
+			t.Errorf("%s: the card's auto-approve line holds back a clean review: %q", e.Kind, on)
+		}
+		if !strings.Contains(on, "risk score is under 7") {
+			t.Errorf("%s: a high-risk change is approved unattended: %q", e.Kind, on)
+		}
 	}
 }
 

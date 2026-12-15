@@ -1420,7 +1420,7 @@ var fixPrompts = map[watch.Kind]func(e watch.Event) string{
 		}
 		return "Review " + noun + ", which " + firstNonEmpty(e.Author, "a colleague") + asked + strings.Join(links, " ") +
 			". Not my branches - read each diff and post a review on it (a summary and inline comments). " +
-			"Do not push commits, do not resolve their threads" + approveClause + ". If it is good, say so and say why. " + heldReviewNote(e) + "/corgi:review " + strings.Join(links, " ")
+			"Do not push commits, do not resolve their threads" + approveClause + ". " + heldReviewNote(e) + "/corgi:review " + strings.Join(links, " ")
 	},
 	watch.KindCIFailed: func(e watch.Event) string {
 		find := "Find the failing run of mine (gh run list --repo " + e.Ref + " --status failure --user \"$(gh api user -q .login)\" --limit 5, then gh run view --log-failed), "
@@ -1479,11 +1479,13 @@ func BatchPrompt(events []watch.Event) string {
 
 const approveClause = "__APPROVE__"
 
+const noVerdict = "the comment holds the findings, or with none one line on what you checked: no \"looks good\" or other verdict, and no word about approval. Give the reason in your report"
+
 func withApprove(prompt string, approve bool) string {
 	if approve {
-		return strings.Replace(prompt, approveClause, ", and approve it on my behalf only when the review has no blocking finding and the risk card says auto-approve: yes - otherwise post the findings and leave it unapproved without saying so in the comment", 1)
+		return strings.Replace(prompt, approveClause, ", and approve it on my behalf when the review has no blocking finding, it is not a draft, its checks are not red, it has no merge conflict and its risk score is under 7 - the card's auto-approve line does not decide this. Approved means the approval itself is on the pull request, not only a comment that says it is good: read it back. Otherwise leave it unapproved, and "+noVerdict, 1)
 	}
-	return strings.Replace(prompt, approveClause, ", and do not approve it on my behalf and do not say so in the comment", 1)
+	return strings.Replace(prompt, approveClause, ", and do not approve it on my behalf: "+noVerdict, 1)
 }
 
 func fixPrompt(e watch.Event) string {

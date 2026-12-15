@@ -61,8 +61,9 @@ CLI or the phone's repo sheet, no restart:
   30 min later; a second crash trips the breaker (`watch unblock` clears
   it). `--no-retry` turns the retry off with the rest.
 - `--approve`: an unattended review of a pull request someone asked
-  the user to review may end in an approval - only when nothing blocks and
-  the risk card says `auto-approve: yes`; otherwise findings, no stamp.
+  the user to review ends in an approval when nothing blocks, it is not a
+  draft, its checks are not red, it has no conflict and its risk score is
+  under 7; otherwise findings, no stamp and no "looks good".
   Off by default: an approval carries the user's name. A review the user
   starts at the desk approves a good PR without this flag. `--auto-for all`
   (or `requests`) is what makes review requests run at all; without it

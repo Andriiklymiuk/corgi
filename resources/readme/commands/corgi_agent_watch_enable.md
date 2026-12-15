@@ -15,7 +15,7 @@ corgi agent watch enable [flags]
       --after-merge corgi agent watch board   Move the ticket to this column once every pull request of its run is merged - a name from corgi agent watch board; empty leaves it where it is
       --after-merge-subtasks string           Where a subtask goes instead when its pull request merges (Done, say); empty means the same column as --after-merge
       --agents strings                        The agents to try in order, e.g. claude,codex: the next takes a run when the first cannot
-      --approve                               An unattended review of a pull request I was asked to review may approve it when nothing blocks and the risk card allows
+      --approve                               An unattended review of a pull request I was asked to review approves it when nothing blocks and the risk score is under 7; without this it posts findings only
       --arm-merge                             After a run fixed review comments or a red build on a pull request of mine, turn on the forge's own auto-merge for it (GitHub auto-merge, GitLab merge when the pipeline succeeds)
       --assignee string                       me (default) or any
       --auto                                  Shorthand for --action fix --prs --comments (not --reviews: reviewing someone else's PR is a separate ask): work on what arrives without being asked, draft PRs only
