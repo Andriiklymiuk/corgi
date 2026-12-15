@@ -473,6 +473,11 @@ func (g *GitHub) addReviews(ctx context.Context, path string, requested bool, ou
 			last[r.User.Login] = r.State
 		}
 	}
+	for login, state := range last {
+		if g.Me != "" && strings.EqualFold(login, g.Me) {
+			out.MyApproval = state == "APPROVED"
+		}
+	}
 	out.Review = reviewVerdict(last, requested)
 }
 

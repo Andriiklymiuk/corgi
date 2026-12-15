@@ -65,6 +65,7 @@ const (
 	watchFlagPlanReview         = "plan-review"
 	watchFlagJudge              = "judge"
 	watchFlagAutoFor            = "auto-for"
+	watchFlagMute               = "mute"
 	watchFlagDaysOff            = "days-off"
 	watchFlagDryRun             = "dry-run"
 )
@@ -334,6 +335,14 @@ var agentWatchEnableCmd = &cobra.Command{
 				return err
 			}
 			wc.FixKinds = kinds
+		}
+		if flags.Changed(watchFlagMute) {
+			v, _ := flags.GetString(watchFlagMute)
+			kinds, err := parseMuteKinds(v)
+			if err != nil {
+				return err
+			}
+			wc.MuteKinds = kinds
 		}
 		if flags.Changed("pickup") {
 			v, _ := flags.GetString("pickup")
@@ -1214,7 +1223,7 @@ func watchSpecOf(dir string, w workspace.Workspace, resolved config.Resolved) (d
 	spec := daemon.WatchSpec{Workspace: w.ID, Dir: w.AbsPath, ConfigDir: expandTilde(resolved.ConfigDir), Kind: resolved.Kind, Agents: resolved.AgentOrder(), Bin: expandTilde(resolved.Bin), Project: wc.Project, Repos: wc.Repos,
 		Rules:    watch.Rules{Enabled: true, Labels: wc.Labels, States: wc.States, Assignee: wc.Assignee, Comments: wc.Comments, PRs: wc.PRs, CI: wc.CI, Reviews: wc.Reviews, From: wc.From, Bots: wc.Bots, Errors: wc.Errors},
 		Interval: 3 * time.Minute, Action: "notify", SkipPermissions: resolved.DangerouslySkipPermissions,
-		MaxFixesPerHour: wc.MaxFixesPerHour, MaxFixesPerDay: wc.MaxFixesPerDay, LimitCeiling: wc.LimitCeiling, MaxFixesTotal: wc.MaxFixesTotal, CapSince: wc.CapSince, Quiet: wc.Quiet, NightShift: wc.NightShift, FixKinds: wc.FixKinds, MergeUnread: wc.MergeUnread, DoneWhen: wc.DoneWhen, PlanReview: wc.PlanReview, Judge: wc.Judge, Lease: wc.Lease, Isolate: wc.Isolate, RunDB: wc.RunDB, Slots: wc.Slots, Batch: wc.Batch, RerunCI: wc.RerunCI, Silent: wc.Silent, NoRetry: wc.NoRetry, ReviewStatus: wc.ReviewStatus, Approve: wc.Approve, Models: resolved.Models, Routines: resolved.Routines}
+		MaxFixesPerHour: wc.MaxFixesPerHour, MaxFixesPerDay: wc.MaxFixesPerDay, LimitCeiling: wc.LimitCeiling, MaxFixesTotal: wc.MaxFixesTotal, CapSince: wc.CapSince, Quiet: wc.Quiet, NightShift: wc.NightShift, FixKinds: wc.FixKinds, MuteKinds: wc.MuteKinds, MergeUnread: wc.MergeUnread, DoneWhen: wc.DoneWhen, PlanReview: wc.PlanReview, Judge: wc.Judge, Lease: wc.Lease, Isolate: wc.Isolate, RunDB: wc.RunDB, Slots: wc.Slots, Batch: wc.Batch, RerunCI: wc.RerunCI, Silent: wc.Silent, NoRetry: wc.NoRetry, ReviewStatus: wc.ReviewStatus, Approve: wc.Approve, Models: resolved.Models, Routines: resolved.Routines}
 	if wc.Action == "fix" {
 		spec.Action = "fix"
 	}
@@ -1552,6 +1561,7 @@ func describeWatchParts(wc *config.WatchConfig) []string {
 		{wc.Approve, "review requests approved when clean"},
 		{reviewsWait(wc.ReviewDelay), "reviews wait " + strings.TrimSpace(wc.ReviewDelay)},
 		{wc.Bots, "bot comments count"},
+		{len(wc.MuteKinds) > 0, "no message for " + strings.Join(wc.MuteKinds, ", ")},
 		{wc.AutoAllow == config.AutoAllowReads, "reads allowed by policy"},
 		{len(wc.DoneWhen) > 0, "done when " + strings.Join(wc.DoneWhen, " and ")},
 		{wc.CompactAt > 0, fmt.Sprintf("/compact past %d%%", wc.CompactAt)},
@@ -1707,6 +1717,7 @@ func init() {
 	f.String(postToFlag, "", "Default Slack channel for corgi agent chat post")
 	f.String(replyAsFlag, "", "Whose voice a reply speaks in: bot or me (default: the bot when a bot token is stored)")
 	f.String(watchFlagAutoFor, "", "With --action fix, what to work on unattended: tickets, comments, reviews (comma separated). Empty means everything")
+	f.String(watchFlagMute, "", "What never sends a message here: requests (pull requests somebody asks you to review), chat, reviews, comments, tickets, ci, or a kind like pr.review (comma separated). The work goes on and the inbox keeps the row. none rings for everything again")
 	agentWatchRunCmd.Flags().Bool(watchFlagDryRun, false, "Do not advance the saved cursors")
 	agentWatchSweepCmd.Flags().Bool(watchFlagDryRun, false, "Print what would be handed over, hand nothing")
 	agentWatchSweepCmd.Flags().String("workspace", "", "Only this workspace")

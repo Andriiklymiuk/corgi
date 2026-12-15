@@ -451,6 +451,7 @@ func mountMCPPairing(mux *http.ServeMux, opts mcpHTTPOpts, deviceStore string) *
 	window := &pairWindow{}
 	window.set(session, role)
 	mux.Handle("/pair", pairingHandlerFor(window, deviceStore))
+	mux.Handle(pairAppPath, pairAppHandler(window, deviceStore))
 	go watchPairRequests(filepath.Dir(deviceStore), window)
 	return session
 }

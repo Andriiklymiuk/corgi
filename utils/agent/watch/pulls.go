@@ -25,6 +25,7 @@ type PullStatus struct {
 	// MyReviewAt is when I last reviewed it, so a review request I have
 	// answered leaves the inbox.
 	MyReviewAt time.Time `json:"myReviewAt,omitempty"`
+	MyApproval bool      `json:"myApproval,omitempty"`
 	At         time.Time `json:"at"`
 	Link       string    `json:"link,omitempty"`
 	Workspace  string    `json:"workspace,omitempty"`

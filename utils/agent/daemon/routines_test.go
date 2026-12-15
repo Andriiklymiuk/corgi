@@ -259,12 +259,23 @@ func TestARoutineReportOpensItsRunNotAnEmptyChat(t *testing.T) {
 	_, _ = tasks.Add("Somebody else's", "", "web", "cli", began.Add(time.Minute))
 	_, _ = tasks.Add("Added by hand meanwhile", "", "corgi", "cli", began.Add(time.Minute))
 	d.routineReport(spec, e, "Outcome: nothing\nretro: 20 runs, 1 task filed\nTASK-2 is filed, TASK-1 and TASK-3 were there", nil, "/tmp/runs/routine_corgi_retro.log")
+	select {
+	case m := <-pushed:
+		t.Fatalf("a filed task is on the board, not on the phone: %q", m.Body)
+	case <-time.After(150 * time.Millisecond):
+	}
+	suggest, _ := RoutineEvent("corgi", config.Routine{Name: "suggest", Kind: "suggest"}, began)
+	d.routineReport(spec, suggest, "Outcome: nothing\nsuggest: 1 idea\nTASK-2 is filed, TASK-1 and TASK-3 were there", nil, "")
 	m := <-pushed
-	if m.Data["run"] != e.Key || m.Data["url"] != "https://corgi.example/run/"+e.Key {
+	if m.Data["run"] != suggest.Key || m.Data["url"] != "https://corgi.example/run/"+suggest.Key {
 		t.Fatalf("push data: %v", m.Data)
 	}
-	if m.Body != "retro: 20 runs, 1 task filed\nTASK-2 a build nobody asked for" {
+	if m.Body != "suggest: 1 idea\nTASK-2 a build nobody asked for" {
 		t.Fatalf("the post names what was filed, and only that: %q", m.Body)
+	}
+	d.routineReport(spec, e, "", errors.New("exit status 1"), "")
+	if m := <-pushed; !strings.Contains(m.Body, "failed") {
+		t.Fatalf("a failed retro is a message: %q", m.Body)
 	}
 	d.routineReport(spec, e, "Outcome: nothing\nretro: 0 runs. I filed nothing.", nil, "/tmp/runs/routine_corgi_retro.log")
 	lessons, _ := RoutineEvent("corgi", config.Routine{Name: "lessons", Kind: "lessons"}, began)

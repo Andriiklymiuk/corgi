@@ -273,6 +273,33 @@ var autoForNames = map[string][]string{
 	"all":      nil,
 }
 
+func parseMuteKinds(raw string) ([]string, error) {
+	var kinds []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		word := strings.ToLower(strings.TrimSpace(part))
+		if word == "" || word == "none" || word == "off" {
+			continue
+		}
+		group := autoForNames[word]
+		switch {
+		case word == "chat":
+			group = []string{string(watch.KindChatMessage)}
+		case word == string(watch.KindChatMessage), word == string(watch.KindChatMention), knownWatchKinds[word]:
+			group = []string{word}
+		case len(group) == 0:
+			return nil, fmt.Errorf("--mute %q: say requests, chat, reviews, comments, tickets, prs, ci or none, or a kind like pr.review (--silent mutes everything)", part)
+		}
+		for _, k := range group {
+			if !seen[k] {
+				seen[k] = true
+				kinds = append(kinds, k)
+			}
+		}
+	}
+	return kinds, nil
+}
+
 var knownWatchKinds = map[string]bool{
 	"error.new": true, string(watch.KindIssueNew): true, "issue.comment": true, string(watch.KindPRComment): true, string(watch.KindPRReview): true, "review.requested": true, string(watch.KindCIFailed): true,
 }

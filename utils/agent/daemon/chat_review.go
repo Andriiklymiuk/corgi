@@ -142,6 +142,8 @@ func pullNeedsNoReview(st watch.PullStatus, asked time.Time) string {
 		return st.State
 	case st.Review == "approved":
 		return "approved"
+	case st.MyApproval:
+		return "approved by me"
 	case !asked.IsZero() && st.MyReviewAt.After(asked):
 		return "reviewed by me since it was asked"
 	}
@@ -174,5 +176,5 @@ func channelReviewSettled(ctx context.Context, spec WatchSpec, e watch.Event) st
 		}
 		why = append(why, reason)
 	}
-	return "nothing left to review: " + strings.Join(uniqueStrings(why), ", ")
+	return nothingToReview + strings.Join(uniqueStrings(why), ", ")
 }

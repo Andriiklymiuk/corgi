@@ -2,6 +2,7 @@ package watch
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -64,6 +65,11 @@ func TestNoSecondLookBeforeIAnsweredOrAfterIApproved(t *testing.T) {
 			{"type":"message","user":"UTM","ts":"1726000400.000100","text":"api: https://github.com/acme/api/pull/519"},
 			{"type":"message","user":"UME","ts":"1726000500.000100","thread_ts":"1726000400.000100","text":"Approved"},
 			{"type":"message","user":"UTM","ts":"1726000600.000100","thread_ts":"1726000400.000100","text":"fixed one more thing"}]}`,
+		"approved then talked": `{"ok":true,"messages":[
+			{"type":"message","user":"UTM","ts":"1726000400.000100","text":"api: https://github.com/acme/api/pull/519"},
+			{"type":"message","user":"UME","ts":"1726000500.000100","thread_ts":"1726000400.000100","text":"Approved"},
+			{"type":"message","user":"UME","ts":"1726000550.000100","thread_ts":"1726000400.000100","text":"thanks"},
+			{"type":"message","user":"UTM","ts":"1726000600.000100","thread_ts":"1726000400.000100","text":"fixed one more thing"}]}`,
 	} {
 		f := newSlackFake(t)
 		f.history["C0RE"] = `{"ok":true,"messages":[],"has_more":false}`
@@ -72,7 +78,7 @@ func TestNoSecondLookBeforeIAnsweredOrAfterIApproved(t *testing.T) {
 		if err != nil || len(events) != 0 {
 			t.Fatalf("%s: no run, got %+v %v", name, events, err)
 		}
-		if name == "approved" && next["rt:C0RE:"+reviewPostTS] != "" {
+		if strings.HasPrefix(name, "approved") && next["rt:C0RE:"+reviewPostTS] != "" {
 			t.Fatalf("an approved post is no longer followed: %v", next)
 		}
 	}

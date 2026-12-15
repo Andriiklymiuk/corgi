@@ -54,22 +54,71 @@ func ReviewThreads(ctx context.Context, s Secrets, link string) ([]ReviewThread,
 	return defaultThreadsClient.threads(ctx, s, link)
 }
 
+// Kept out of ReviewThreads: its callers reply in and resolve what it returns, and these have no thread.
+func ConversationComments(ctx context.Context, s Secrets, link string) ([]ReviewThread, error) {
+	return defaultThreadsClient.conversation(ctx, s, link)
+}
+
+const githubConversationQuery = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
+author{login} comments(last:100){nodes{databaseId author{login __typename} createdAt isMinimized body}}}}}`
+
+func (c threadsClient) conversation(ctx context.Context, s Secrets, link string) ([]ReviewThread, error) {
+	if !strings.Contains(link, "github.com/") {
+		return nil, nil
+	}
+	token, owner, repo, number, err := c.githubPull(s, link)
+	if err != nil {
+		return nil, err
+	}
+	var data struct {
+		Repository struct {
+			PullRequest *struct {
+				Author   githubNoteAuthor              `json:"author"`
+				Comments githubThreadPageNodesComments `json:"comments"`
+			} `json:"pullRequest"`
+		} `json:"repository"`
+	}
+	if err := c.githubQuery(ctx, token, githubConversationQuery, owner, repo, number, link, &data); err != nil {
+		return nil, err
+	}
+	pr := data.Repository.PullRequest
+	if pr == nil {
+		return nil, fmt.Errorf("%s: no such pull request this token can see", link)
+	}
+	var said []ReviewThread
+	for _, n := range pr.Comments.Nodes {
+		if n.Author.Login == "" || strings.EqualFold(n.Author.Login, pr.Author.Login) || n.Author.Type == "Bot" || n.IsMinimized || strings.Contains(n.Body, "<!-- corgi") || strings.TrimSpace(n.Body) == "" {
+			continue
+		}
+		said = append(said, ReviewThread{Kind: "conversation",
+			Notes: []ThreadNote{{ID: fmt.Sprint(n.DatabaseID), Author: n.Author.Login, At: n.CreatedAt, Body: n.Body}}})
+	}
+	return said, nil
+}
+
+func (c threadsClient) githubPull(s Secrets, link string) (token, owner, repo, number string, err error) {
+	m := githubPRPath.FindStringSubmatch(link)
+	if m == nil {
+		return "", "", "", "", fmt.Errorf("cannot read a repo and number out of %s", link)
+	}
+	if token = strings.TrimSpace(s.GitHub); token == "" {
+		token = strings.TrimSpace(c.ghToken())
+	}
+	if token == "" {
+		return "", "", "", "", ErrNoToken
+	}
+	owner, repo, _ = strings.Cut(m[1], "/")
+	return token, owner, repo, m[2], nil
+}
+
 func (c threadsClient) threads(ctx context.Context, s Secrets, link string) ([]ReviewThread, error) {
 	switch {
 	case strings.Contains(link, "github.com/"):
-		m := githubPRPath.FindStringSubmatch(link)
-		if m == nil {
-			return nil, fmt.Errorf("cannot read a repo and number out of %s", link)
+		token, owner, repo, number, err := c.githubPull(s, link)
+		if err != nil {
+			return nil, err
 		}
-		token := strings.TrimSpace(s.GitHub)
-		if token == "" {
-			token = strings.TrimSpace(c.ghToken())
-		}
-		if token == "" {
-			return nil, ErrNoToken
-		}
-		owner, repo, _ := strings.Cut(m[1], "/")
-		return c.githubThreads(ctx, token, owner, repo, m[2], link)
+		return c.githubThreads(ctx, token, owner, repo, number, link)
 	case strings.Contains(link, "/-/merge_requests/"):
 		if s.GitLab == "" {
 			return nil, ErrNoToken
@@ -94,33 +143,45 @@ type githubNote struct {
 	SubmittedAt time.Time        `json:"submittedAt"`
 	State       string           `json:"state"`
 	Body        string           `json:"body"`
+	IsMinimized bool             `json:"isMinimized"`
 }
 
-type githubNoteAuthor struct{ Login string }
+type githubNoteAuthor struct {
+	Login string `json:"login"`
+	Type  string `json:"__typename"`
+}
 
-func (c threadsClient) githubThreads(ctx context.Context, token, owner, repo, number, link string) ([]ReviewThread, error) {
+func (c threadsClient) githubQuery(ctx context.Context, token, query, owner, repo, number, link string, data any) error {
 	var n int
 	if _, err := fmt.Sscan(number, &n); err != nil {
-		return nil, fmt.Errorf("cannot read a number out of %s", link)
+		return fmt.Errorf("cannot read a number out of %s", link)
 	}
-	payload, _ := json.Marshal(map[string]any{"query": githubThreadsQuery, "variables": map[string]any{"o": owner, "r": repo, "n": n}})
+	payload, _ := json.Marshal(map[string]any{"query": query, "variables": map[string]any{"o": owner, "r": repo, "n": n}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.github, "/")+"/graphql", bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	var out struct {
-		Data   githubThreadPageData     `json:"data"`
+	out := struct {
+		Data   any                      `json:"data"`
 		Errors []githubThreadPageErrors `json:"errors"`
-	}
+	}{Data: data}
 	if err := c.do(req, link, &out); err != nil {
-		return nil, err
+		return err
 	}
 	if len(out.Errors) > 0 {
-		return nil, fmt.Errorf("reading the threads of %s: %s", link, out.Errors[0].Message)
+		return fmt.Errorf("reading the threads of %s: %s", link, out.Errors[0].Message)
 	}
-	pr := out.Data.Repository.PullRequest
+	return nil
+}
+
+func (c threadsClient) githubThreads(ctx context.Context, token, owner, repo, number, link string) ([]ReviewThread, error) {
+	var data githubThreadPageData
+	if err := c.githubQuery(ctx, token, githubThreadsQuery, owner, repo, number, link, &data); err != nil {
+		return nil, err
+	}
+	pr := data.Repository.PullRequest
 	if pr == nil {
 		return nil, fmt.Errorf("%s: no such pull request this token can see", link)
 	}

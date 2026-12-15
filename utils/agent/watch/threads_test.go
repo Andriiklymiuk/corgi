@@ -78,3 +78,26 @@ func TestReviewThreadsReadsGitLabDiscussions(t *testing.T) {
 		t.Fatalf("a note nobody can resolve is a comment: %+v", got[1])
 	}
 }
+
+func TestAReviewWrittenAsAPlainCommentIsRead(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"author":{"login":"me"},"comments":{"nodes":[
+			{"databaseId":1,"author":{"login":"linkbot","__typename":"Bot"},"body":"ABC-1"},
+			{"databaseId":2,"author":{"login":"rev","__typename":"User"},"createdAt":"2026-10-01T20:00:00Z","body":"Review of the api side: the retry drops the token"},
+			{"databaseId":3,"author":{"login":"me","__typename":"User"},"body":"on it"},
+			{"databaseId":4,"author":{"login":"rev","__typename":"User"},"body":"old","isMinimized":true},
+			{"databaseId":5,"author":{"login":"mate","__typename":"User"},"body":"summary\n<!-- corgi-review -->"}]}}}}}`))
+	}))
+	defer srv.Close()
+	c := threadsClient{http: srv.Client(), github: srv.URL, ghToken: func() string { return "ghp-x" }}
+	got, err := c.conversation(context.Background(), Secrets{}, "https://github.com/acme/api/pull/42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Kind != "conversation" || got[0].ID != "" || got[0].Notes[0].Author != "rev" {
+		t.Fatalf("only the person's own words, with no thread to resolve: %+v", got)
+	}
+	if got, err := c.conversation(context.Background(), Secrets{}, "https://gitlab.com/acme/api/-/merge_requests/3"); got != nil || err != nil {
+		t.Fatalf("GitLab's discussions carry them already: %+v %v", got, err)
+	}
+}

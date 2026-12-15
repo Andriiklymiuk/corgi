@@ -30,6 +30,9 @@ const (
 		"Nobody is reading this run as it happens. Never ask a question, never offer options or wait for a choice: "
 	itIsPrefix       = "it is "
 	notStartedPrefix = "not started: "
+	nothingToReview  = "nothing left to review: "
+	alreadyAnswered  = "already answered: "
+	alreadyReviewed  = "already reviewed: "
 )
 
 type WatchSpec struct {
@@ -71,6 +74,7 @@ type WatchSpec struct {
 	Lease           bool
 	ReviewStatus    string
 	FixKinds        []string
+	MuteKinds       []string
 	SkipPermissions bool
 	MaxFixesPerHour int
 	MaxFixesPerDay  int
@@ -516,6 +520,10 @@ func (d *Daemon) sinkEvent(ctx context.Context, spec WatchSpec, e watch.Event) {
 		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
 		return
 	}
+	if handledAlready(note) {
+		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
+		return
+	}
 	d.ringOrHold(spec, e, body)
 }
 
@@ -538,6 +546,10 @@ func (d *Daemon) fixNote(ctx context.Context, spec WatchSpec, e watch.Event) (no
 }
 
 func (d *Daemon) ringOrHold(spec WatchSpec, e watch.Event, body string) {
+	if spec.mutes(e) || toSomeoneElse(e) {
+		utils.Infof("agent: (no message) %s: %s\n", spec.Workspace, body)
+		return
+	}
 	if quietNow(spec, time.Now()) {
 		d.watchState.HoldEvent(spec.Workspace, e.Key, body, time.Now())
 		return
@@ -799,7 +811,7 @@ func answeredSince(ctx context.Context, spec WatchSpec, e watch.Event) string {
 	for _, src := range spec.Sources {
 		if a, ok := src.(watch.Answerer); ok {
 			if why := a.AnsweredSince(ctx, e.Ref, e.At); why != "" {
-				return "already answered: " + why
+				return alreadyAnswered + why
 			}
 		}
 	}
@@ -823,7 +835,7 @@ func reviewedSince(ctx context.Context, spec WatchSpec, e watch.Event) string {
 			continue
 		}
 		if o.Approved || o.ChangesRequested || o.Comments > 0 {
-			return "already reviewed: " + o.Line()
+			return alreadyReviewed + o.Line()
 		}
 		return ""
 	}
@@ -1049,6 +1061,9 @@ func (d *Daemon) settleFix(ctx context.Context, spec WatchSpec, e watch.Event) {
 		note := d.startFix(ctx, spec, leader)
 		if note != "" {
 			utils.Infof("agent: watch %s: %s: %s\n", spec.Workspace, strings.Join(leader.Refs(), " + "), note)
+		}
+		if handledAlready(note) {
+			return
 		}
 		d.ringOrHold(spec, leader, settledFeedbackLine(batch, note))
 	})
@@ -1967,6 +1982,10 @@ func (d *Daemon) fixFailed(ctx context.Context, run fixRun, runErr error, logFil
 		d.routineReport(spec, e, run.out, errors.New(why), run.logPath)
 		return
 	}
+	if spec.mutes(e) {
+		utils.Infof("agent: (no message) %s: %s failed: %s\n", spec.Workspace, e.Ref, why)
+		return
+	}
 	body := fmt.Sprintf("fix for %s failed: %v - log: %s", e.Ref, why, firstNonEmpty(d.runLink(e.Key), run.logPath))
 	if retry {
 		body += fmt.Sprintf(" - one retry in %s", retryCrashAfter)
@@ -2018,7 +2037,7 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 		d.sayFixDone(ctx, run, links, note)
 	}
 	d.sayFixedInReviewThreads(ctx, spec, e)
-	if isChannelReview(spec, e) {
+	if isChannelReview(spec, e) || spec.mutes(e) {
 		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
 		return
 	}

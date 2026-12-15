@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,7 @@ func TestAPostWhosePullsAreMergedOrApprovedIsNotReviewed(t *testing.T) {
 		"merged":           {State: "merged"},
 		"closed":           {State: "closed"},
 		"approved":         {State: "open", Review: "approved"},
+		"approved by me":   {State: "open", Review: "changes", MyApproval: true},
 		"reviewed already": {State: "open", MyReviewAt: time.Now().Add(time.Hour)},
 	} {
 		source := &pullsByRef{fakeTeller: fakeTeller{outcome: watch.ReviewOutcome{Comments: 2}}, status: map[string]watch.PullStatus{"acme/web#456": st}}
@@ -66,7 +68,7 @@ func TestAPostWithOneOpenPullIsStillReviewed(t *testing.T) {
 		"acme/web#456": {State: "merged"}, "acme/web#457": {State: "open"},
 	}}
 	said, ran := runChannelReview(t, e, source)
-	if got := wordsSaid(said); len(*ran) != 1 || len(got) != 1 || (got[0] != "Some comments" && got[0] != "Commented") {
+	if got := wordsSaid(said); len(*ran) != 1 || len(got) != 1 || !slices.Contains([]string{"Some comments", "Commented", "A few comments"}, got[0]) {
 		t.Fatalf("ran %d times and said %v", len(*ran), wordsSaid(said))
 	}
 }

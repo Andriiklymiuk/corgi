@@ -103,15 +103,16 @@ func (s *Slack) reviewFollowUps(ctx context.Context, cursor Cursor, me, team str
 func (s *Slack) askedToLookAgain(msgs []slackMessage, me, seen string) (reply slackMessage, closed bool) {
 	mine := -1
 	for i := 1; i < len(msgs); i++ {
-		if msgs[i].User == me {
-			mine = i
+		if msgs[i].User != me {
+			continue
 		}
+		if saysWord(msgs[i].Text, []string{s.cfg.ApprovedWord}) {
+			return slackMessage{}, true
+		}
+		mine = i
 	}
 	if mine < 0 {
 		return slackMessage{}, false
-	}
-	if saysWord(msgs[mine].Text, []string{s.cfg.ApprovedWord}) {
-		return slackMessage{}, true
 	}
 	for _, m := range msgs[mine+1:] {
 		if m.User == me || m.BotID != "" || !slackTSNewer(m.TS, seen) {

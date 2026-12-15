@@ -135,7 +135,13 @@ func runPRThreads(cmd *cobra.Command, refs []string) {
 		row := prThreads{URL: firstNonEmpty(link, ref)}
 		if err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			row.Threads, err = watch.ReviewThreads(ctx, watch.LoadSecretsFor(dir, ws), link)
+			secrets := watch.LoadSecretsFor(dir, ws)
+			row.Threads, err = watch.ReviewThreads(ctx, secrets, link)
+			if err == nil {
+				var said []watch.ReviewThread
+				said, err = watch.ConversationComments(ctx, secrets, link)
+				row.Threads = append(row.Threads, said...)
+			}
 			cancel()
 		}
 		if err != nil {
@@ -209,6 +215,8 @@ func threadHeading(t watch.ReviewThread) string {
 		return fmt.Sprintf("-- review (%s)\n", t.State)
 	case "comment":
 		return fmt.Sprintf("-- comment  discussion %s\n", t.ID)
+	case "conversation":
+		return "-- comment under the pull request (no thread: answer it with a comment)\n"
 	}
 	state := "open"
 	if t.Resolved {

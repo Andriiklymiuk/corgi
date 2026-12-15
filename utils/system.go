@@ -88,3 +88,18 @@ func KillPortOwner(port int) error {
 	}
 	return nil
 }
+
+func ConnectedPIDs(port int) []int {
+	lsof := lsofPath()
+	if lsof == "" {
+		return nil
+	}
+	out, _ := exec.Command(lsof, "-nP", "-t", "-iTCP:"+strconv.Itoa(port), "-sTCP:ESTABLISHED").Output()
+	var pids []int
+	for _, f := range strings.Fields(string(out)) {
+		if pid, err := strconv.Atoi(f); err == nil {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
+}

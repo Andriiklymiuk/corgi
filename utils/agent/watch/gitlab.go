@@ -584,6 +584,7 @@ func (g *GitLab) addApprovals(ctx context.Context, endpoint string, out *PullSta
 		if isMe(g.Me, a.User.Username) {
 			// GitLab gives an approval no time: seen now is when it counts from.
 			out.MyReviewAt = out.At
+			out.MyApproval = true
 		}
 	}
 }

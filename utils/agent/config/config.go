@@ -257,7 +257,7 @@ var defaultRecheckWords = []string{"fixed", "done", "addressed", "updated", "res
 
 func (r *SlackReview) ApprovedWord() string { return firstSet(r.Approved, "Approved") }
 
-var defaultCommentsWords = []string{"Some comments", "Commented"}
+var defaultCommentsWords = []string{"Some comments", "Commented", "A few comments"}
 
 func (r *SlackReview) CommentsWord() string {
 	if r.Comments != "" {
@@ -354,6 +354,7 @@ type WatchConfig struct {
 	From         []string    `yaml:"from,omitempty"`
 	Bots         bool        `yaml:"bots,omitempty"`
 	FixKinds     []string    `yaml:"fixKinds,omitempty"`
+	MuteKinds    []string    `yaml:"muteKinds,omitempty"`
 	ReviewStatus string      `yaml:"reviewStatus,omitempty"`
 	PickupStatus string      `yaml:"pickupStatus,omitempty"`
 	AutoMerge    bool        `yaml:"autoMerge,omitempty"`
@@ -574,6 +575,9 @@ func overlayWatch(base, over *WatchConfig) *WatchConfig {
 	}
 	if len(merged.FixKinds) == 0 {
 		merged.FixKinds = base.FixKinds
+	}
+	if len(merged.MuteKinds) == 0 {
+		merged.MuteKinds = base.MuteKinds
 	}
 	if len(merged.From) == 0 {
 		merged.From = base.From
