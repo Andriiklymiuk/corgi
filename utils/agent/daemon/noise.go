@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -60,3 +61,27 @@ func quietDigest(spec WatchSpec, e watch.Event, headline string) bool {
 }
 
 var quietWord = regexp.MustCompile(`(?i)^quiet\b`)
+
+func answersReview(e watch.Event, links []string) bool {
+	if e.Kind != watch.KindPRReview && e.Kind != watch.KindPRComment {
+		return false
+	}
+	known := map[string]bool{}
+	for _, ref := range e.Refs() {
+		known[ref] = true
+	}
+	for _, l := range links {
+		if !known[watch.PullRef(l)] {
+			return false
+		}
+	}
+	return true
+}
+
+func answeredBody(e watch.Event, left []watch.LeftItem) string {
+	body, _ := fixDoneBody(e, nil, "")
+	if len(left) > 0 {
+		body += fmt.Sprintf("\n%d left for you: %s", len(left), clipText(left[0].Text, 160))
+	}
+	return body
+}

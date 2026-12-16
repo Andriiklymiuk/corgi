@@ -600,9 +600,16 @@ func (d *Daemon) reportAttention(c command.Command) {
 		return
 	}
 	a := attention{title: notifyTitlePrefix + c.WorkspaceID, body: detail, workspace: c.WorkspaceID, link: c.Link}
-	if d.tracksSession(c.SessionID) {
+	switch {
+	case d.tracksSession(c.SessionID):
 		d.ringAwayIfUnanswered(a, c.SessionID)
-	} else {
+	case d.phoneSleeps(a.workspace, time.Now()):
+		if why := d.hushed(a.workspace); why != "" {
+			utils.Infof("agent: (%s) %s: %s\n", why, a.title, a.body)
+			break
+		}
+		d.ringHere(a, d.linkOf(a))
+	default:
 		d.ring(a)
 	}
 	d.requestPublish()
@@ -617,7 +624,7 @@ func (d *Daemon) tracksSession(id string) bool {
 }
 
 func (d *Daemon) ringAwayIfUnanswered(a attention, sessionID string) {
-	if why := d.attentionHeld(a.workspace, a.key, a.body, a.session); why != "" {
+	if why := d.hushed(a.workspace); why != "" {
 		utils.Infof("agent: (%s) %s: %s\n", why, a.title, a.body)
 		return
 	}
@@ -632,7 +639,7 @@ func (d *Daemon) ringAwayIfUnanswered(a attention, sessionID string) {
 			utils.Infof("agent: (answered here) %s: %s\n", a.title, a.body)
 			return
 		}
-		if !MutedUntil(d.Dir).IsZero() {
+		if !MutedUntil(d.Dir).IsZero() || d.phoneSleeps(a.workspace, time.Now()) {
 			return
 		}
 		a.body = d.attentionWords(sessionID, a.workspace, detail)
@@ -820,13 +827,21 @@ func (d *Daemon) runLink(key string) string {
 }
 
 func (d *Daemon) attentionHeld(workspaceID, key, body, sessionID string) string {
+	if why := d.hushed(workspaceID); why != "" {
+		return why
+	}
+	if sessionID == "" && d.heldForMorning(workspaceID, key, body, time.Now()) {
+		return "held until morning " + workspaceID
+	}
+	return ""
+}
+
+func (d *Daemon) hushed(workspaceID string) string {
 	switch {
 	case d.muted():
 		return "muted"
 	case d.silenced(workspaceID):
 		return "silent " + workspaceID
-	case sessionID == "" && d.heldForMorning(workspaceID, key, body, time.Now()):
-		return "held until morning " + workspaceID
 	}
 	return ""
 }
@@ -882,24 +897,23 @@ func inWindow(s sessions.Session) bool {
 	return false
 }
 
-// heldForMorning keeps a night-shift workspace's word until its quiet hours
-// end: the work went on, the phone slept, and releaseHeld says it all at once.
-// A live session's word (a permission, a question) is not held - someone is
-// in that chat now.
+// A live session's word (a permission, a question) is never held: by morning it is stale.
 func (d *Daemon) heldForMorning(workspaceID, key, body string, now time.Time) bool {
-	if workspaceID == "" || d.watchState == nil {
+	if d.watchState == nil || !d.phoneSleeps(workspaceID, now) {
+		return false
+	}
+	d.watchState.HoldEvent(workspaceID, key, body, now)
+	return true
+}
+
+func (d *Daemon) phoneSleeps(workspaceID string, now time.Time) bool {
+	if workspaceID == "" {
 		return false
 	}
 	for _, spec := range d.Watches {
-		if !spec.NightShift || spec.Workspace != workspaceID || !quietNow(spec, now) {
-			continue
+		if spec.NightShift && spec.Workspace == workspaceID && quietNow(spec, now) {
+			return true
 		}
-		if key != "" {
-			d.watchState.HoldEvent(workspaceID, key, body, now)
-		} else {
-			d.watchState.Hold(workspaceID, body, now)
-		}
-		return true
 	}
 	return false
 }

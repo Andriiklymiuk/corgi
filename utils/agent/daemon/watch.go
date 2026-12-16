@@ -592,8 +592,10 @@ func (d *Daemon) releaseHeld(spec WatchSpec, now time.Time) {
 	held := d.watchState.TakeHeld(spec.Workspace)
 	src := heldSources{moved: watch.LoadStateLog(d.Dir), pulls: watch.LoadPullLog(d.Dir), done: watch.LoadDoneLog(d.Dir)}
 	kept := held[:0]
+	said := map[string]bool{}
 	for _, n := range held {
-		if d.stillWorthRinging(n.Key, src) {
+		if !said[n.Body] && d.stillWorthRinging(n.Key, src) {
+			said[n.Body] = true
 			kept = append(kept, n)
 		}
 	}
@@ -2016,7 +2018,12 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 	for _, r := range e.Riders {
 		d.watchState.Fixes.Finish(r.Key, nil, "in one run with "+e.Ref, "", time.Now())
 	}
+	left := watch.LeftFor(out)
 	body, note := fixDoneBody(e, links, out)
+	answered := answersReview(e, links) && watch.OutcomeOf(e.Kind, out) != "blocked"
+	if answered {
+		body = answeredBody(e, left)
+	}
 	if e.Kind == watch.KindRoutine {
 		note = clipText(routineHeadline(out), 160)
 	}
@@ -2026,7 +2033,7 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 	d.replyOnTask(e, strings.TrimSpace(strings.Join(append(append([]string{}, links...), note), " ")))
 	d.watchState.Fixes.SetOutcome(e.Key, watch.OutcomeOf(e.Kind, out))
 	if !watch.ReadOnlyRoutine(e) {
-		d.watchState.Fixes.SetLeft(e.Key, watch.LeftFor(out))
+		d.watchState.Fixes.SetLeft(e.Key, left)
 		d.watchState.Fixes.SetGaps(e.Key, watch.GapsIn(out))
 	}
 	d.watchState.Fixes.SetHandover(e.Key, runHandover(spec.Dir, e.Ref, run.started, out), time.Now())
@@ -2039,7 +2046,7 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 		d.sayFixDone(ctx, run, links, note)
 	}
 	d.sayFixedInReviewThreads(ctx, spec, e)
-	if isChannelReview(spec, e) || spec.mutes(e) {
+	if isChannelReview(spec, e) || spec.mutes(e) || (answered && len(left) == 0) {
 		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
 		return
 	}
