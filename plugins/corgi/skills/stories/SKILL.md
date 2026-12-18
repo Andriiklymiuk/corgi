@@ -985,9 +985,11 @@ new PR for story already announced → edit that post, never a second one:
 `corgi agent chat announce --edit <post link> "<[KEY] story title>" <every pr-url, old + new>`
 (link = what first announce printed, or Slack's Copy link; same voice - Slack
 lets only author edit, refusal names `--as` to try). Later word on announced
-story (fix round pushed, question answered) goes in that post's thread, never
-second top-level message: `corgi agent chat post "<word>" --reply <pr-url>` -
-any PR of story finds post; "no review post is known" → pass message link.
+story (fix round pushed for someone's review, question answered) goes in that
+post's thread, never second top-level message: `corgi agent chat post "<word>"
+--reply <pr-url>` - any PR of story finds post; "no review post is known" →
+pass message link. Round from your own review loop, self-check or red check
+answers nobody: post nothing.
 
 ---
 
