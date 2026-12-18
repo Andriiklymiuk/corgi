@@ -427,11 +427,19 @@ func TestLimitLiftedIsToldWhenItHappens(t *testing.T) {
 	d.onSessionTransition(s, sessions.StatusWorking, sessions.StatusDone, now)
 	select {
 	case body := <-got:
-		if body != "the turn resumed after the limit on skp is done" {
+		t.Fatalf("a resumed turn that is done leaves nothing to decide: %q", body)
+	case <-time.After(80 * time.Millisecond):
+	}
+	s2 := sessions.Session{ID: "s2", Label: "corgi", Profile: "skp", StatusSince: time.Now()}
+	d.onSessionTransition(s2, sessions.StatusLimited, sessions.StatusWorking, now)
+	d.onSessionTransition(s2, sessions.StatusWorking, sessions.StatusNeedsInput, now)
+	select {
+	case body := <-got:
+		if body != "the turn resumed after the limit on skp needs you" {
 			t.Fatalf("body %q", body)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("the resumed turn coming to rest is said too")
+		t.Fatal("a resumed turn that stops for the person is said")
 	}
 }
 

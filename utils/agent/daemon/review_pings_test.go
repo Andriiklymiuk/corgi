@@ -29,7 +29,7 @@ func drainNotes(notes <-chan string, quiet time.Duration) []string {
 	}
 }
 
-func TestAReviewTheWatchFixesRingsOnceWhenItStartsAndOnceWhenItIsDone(t *testing.T) {
+func TestAReviewTheWatchFixesRingsOnlyWhenItIsDone(t *testing.T) {
 	prev := commentSettle
 	commentSettle = 200 * time.Millisecond
 	t.Cleanup(func() { commentSettle = prev })
@@ -50,11 +50,8 @@ func TestAReviewTheWatchFixesRingsOnceWhenItStartsAndOnceWhenItIsDone(t *testing
 	for _, body := range drainNotes(notes, 300*time.Millisecond) {
 		got[body] = true
 	}
-	if len(got) != 2 {
-		t.Fatalf("one line when the fix starts and one when it is done, got %d: %v", len(got), got)
-	}
-	if !got["reviewer reviewed acme/api#526 + acme/web#455 - fixing it now"] {
-		t.Fatalf("the start line names who and every pull request of the story, with no excerpt: %v", got)
+	if len(got) != 1 {
+		t.Fatalf("no line when the fix starts, one when it is done, got %d: %v", len(got), got)
 	}
 }
 
@@ -125,7 +122,7 @@ func TestAPlainExcerptCutsAtAWordAndNeverInsideALetter(t *testing.T) {
 
 func TestATicketCommentTheWatchFixesSaysCommented(t *testing.T) {
 	batch := []watch.Event{{Kind: watch.KindIssueComment, Ref: "ABC-7", Author: "Kim"}}
-	if got := settledFeedbackLine(batch, ""); got != "Kim commented on ABC-7 - fixing it now" {
+	if got := settledFeedbackLine(batch, "no free slot"); got != "Kim commented on ABC-7 - not fixing yet: no free slot" {
 		t.Fatalf("a ticket comment is not a review: %q", got)
 	}
 }

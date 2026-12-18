@@ -1064,7 +1064,7 @@ func (d *Daemon) settleFix(ctx context.Context, spec WatchSpec, e watch.Event) {
 		if note != "" {
 			utils.Infof("agent: watch %s: %s: %s\n", spec.Workspace, strings.Join(leader.Refs(), " + "), note)
 		}
-		if handledAlready(note) {
+		if note == "" || handledAlready(note) {
 			return
 		}
 		d.ringOrHold(spec, leader, settledFeedbackLine(batch, note))
@@ -1325,12 +1325,8 @@ func settledFeedbackLine(batch []watch.Event, note string) string {
 	if batch[0].Kind == watch.KindIssueComment {
 		verb = "commented on"
 	}
-	outcome := "fixing it now"
-	if note != "" {
-		outcome = "not fixing yet: " + note
-	}
-	return fmt.Sprintf("%s %s %s - %s",
-		strings.Join(uniqueStrings(authors), ", "), verb, strings.Join(uniqueStrings(refs), " + "), outcome)
+	return fmt.Sprintf("%s %s %s - not fixing yet: %s",
+		strings.Join(uniqueStrings(authors), ", "), verb, strings.Join(uniqueStrings(refs), " + "), note)
 }
 
 const commentExcerptRunes = 160

@@ -1127,9 +1127,9 @@ waits, the median, the longest and which session, and how long limits cost.
 A limit lifting is one notification the moment it lifts - "limit lifted on
 work - back to work", the account named when the board has more than one
 (a profile, or codex / gemini), after a 20 s grace so a prompt that hits the
-wall again is not called a lift - and one more when the turn it resumed
-comes to rest ("the turn resumed after the limit on work is done"). The
-work resumes by itself.
+wall again is not called a lift. A resumed turn that ends is quiet; one that
+stops for you says so ("the turn resumed after the limit on work needs you"),
+unless a permission prompt already rang (2.78.3). The work resumes by itself.
 
 ### The handover brief
 
@@ -1635,9 +1635,10 @@ Worth knowing, because these look like the watch being broken:
 - review feedback on **several pull requests of one story** (the ticket key
   in their titles) settles into **one run** over the set - `/corgi:review
   ABC-123` addresses them together, one checkout per repo, one pass.
-- a review the watch fixes rings **twice per story, not once per comment**:
-  one line when the comments settle (`Sam reviewed acme/api#12 + acme/web#9 -
-  fixing it now`, or `- not fixing yet: <why>`), then the `fixed ...` line.
+- a review the watch fixes rings **once per story, not once per comment**:
+  the `fixed ...` line when the run is done. The fix starting is silent; a fix
+  that cannot start says so (`Sam reviewed acme/api#12 + acme/web#9 - not
+  fixing yet: <why>`) (2.78.3).
   A comment the watch only reports keeps its own line, as plain text cut at
   160 characters, never raw Markdown.
 

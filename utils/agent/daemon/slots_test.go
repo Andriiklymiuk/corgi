@@ -120,7 +120,6 @@ func TestCommentsOnOnePullRequestSettleIntoOneFix(t *testing.T) {
 	if len(spans()) != 0 {
 		t.Fatal("no fix starts while comments are still landing")
 	}
-	collectNotes(t, notes, "reviewed acme/api#7 - fixing it now")
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && len(spans()) == 0 {
 		time.Sleep(10 * time.Millisecond)

@@ -269,12 +269,12 @@ func (d *Daemon) onSessionTransition(s sessions.Session, from, to sessions.Statu
 		}
 		d.pushPermission(s, label)
 	}
-	resumed, rested := d.trackLimit(s, from, to, label, now)
+	resumed, needsYou := d.trackLimit(s, from, to, label, now)
 	if resumed {
 		d.ringLiftAfterGrace(s, label)
 	}
-	if rested != "" {
-		go d.notifySession(notifyTitlePrefix+label, "the turn resumed after the limit"+d.accountWord(s)+" is "+rested, s)
+	if needsYou && s.Pending == nil {
+		go d.notifySession(notifyTitlePrefix+label, "the turn resumed after the limit"+d.accountWord(s)+" needs you", s)
 	}
 }
 
@@ -309,7 +309,7 @@ func (d *Daemon) pushPermission(s sessions.Session, label string) {
 	d.pushWhenStillWaiting(s, push.Message{Title: notifyTitlePrefix + label, Body: body, Category: "permission", Data: data, Thread: s.ID})
 }
 
-func (d *Daemon) trackLimit(s sessions.Session, from, to sessions.Status, label string, now time.Time) (resumed bool, rested string) {
+func (d *Daemon) trackLimit(s sessions.Session, from, to sessions.Status, label string, now time.Time) (resumed, needsYou bool) {
 	d.attentionMu.Lock()
 	defer d.attentionMu.Unlock()
 	if d.limitWatch == nil {
@@ -327,12 +327,9 @@ func (d *Daemon) trackLimit(s sessions.Session, from, to sessions.Status, label 
 		d.scheduleLiftClock(s, label, now)
 	case d.limitWatch[s.ID] && (to == sessions.StatusDone || to == sessions.StatusNeedsInput):
 		delete(d.limitWatch, s.ID)
-		rested = "done"
-		if to == sessions.StatusNeedsInput {
-			rested = "needs you"
-		}
+		needsYou = to == sessions.StatusNeedsInput
 	}
-	return resumed, rested
+	return resumed, needsYou
 }
 
 func (d *Daemon) ringLiftAfterGrace(s sessions.Session, label string) {
