@@ -78,10 +78,23 @@ func answersReview(e watch.Event, links []string) bool {
 	return true
 }
 
-func answeredBody(e watch.Event, left []watch.LeftItem) string {
-	body, _ := fixDoneBody(e, nil, "")
-	if len(left) > 0 {
-		body += fmt.Sprintf("\n%d left for you: %s", len(left), clipText(left[0].Text, 160))
+func itemsToDecide(left []watch.LeftItem) []watch.LeftItem {
+	var out []watch.LeftItem
+	for _, item := range left {
+		if item.Kind == watch.LeftOther {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func answeredBody(e watch.Event, decide []watch.LeftItem) string {
+	body := "answered the review on " + strings.Join(e.Refs(), " + ")
+	if t := strings.TrimSpace(e.Title); t != "" {
+		body += " - " + t
+	}
+	if len(decide) > 0 {
+		body += fmt.Sprintf("\n%d left for you: %s", len(decide), clipText(decide[0].Text, 160))
 	}
 	return body
 }

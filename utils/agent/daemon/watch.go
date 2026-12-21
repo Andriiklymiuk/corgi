@@ -2017,8 +2017,9 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 	left := watch.LeftFor(out)
 	body, note := fixDoneBody(e, links, out)
 	answered := answersReview(e, links) && watch.OutcomeOf(e.Kind, out) != "blocked"
+	decide := itemsToDecide(left)
 	if answered {
-		body = answeredBody(e, left)
+		body = answeredBody(e, decide)
 	}
 	if e.Kind == watch.KindRoutine {
 		note = clipText(routineHeadline(out), 160)
@@ -2042,7 +2043,7 @@ func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 		d.sayFixDone(ctx, run, links, note)
 	}
 	d.sayFixedInReviewThreads(ctx, spec, e)
-	if isChannelReview(spec, e) || spec.mutes(e) || (answered && len(left) == 0) {
+	if isChannelReview(spec, e) || spec.mutes(e) || (answered && len(decide) == 0) {
 		utils.Infof("agent: watch %s: %s\n", spec.Workspace, body)
 		return
 	}

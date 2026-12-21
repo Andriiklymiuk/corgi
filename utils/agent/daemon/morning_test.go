@@ -52,11 +52,13 @@ func TestAnsweredFeedbackIsAMessageOnlyWhenItLeavesSomething(t *testing.T) {
 		out  string
 		want string
 	}{
-		"clean":     {watch.KindPRReview, "Outcome: pushed\n\nAll three comments are fixed.\nhttps://github.com/acme/api/pull/7", ""},
-		"decisions": {watch.KindPRReview, "Outcome: pushed\n\n## Left for you\n- Decide who may edit the firm.\n- Add tests for AC18.\n", "fixed acme/api#7 - Settings menu\n2 left for you: Decide who may edit the firm."},
-		"blocked":   {watch.KindPRReview, "Outcome: blocked\n\nNo access to the repository.", "fixed acme/api#7 - Settings menu - No access to the repository."},
-		"new pull":  {watch.KindPRReview, "Opened https://github.com/acme/web/pull/9", "fixed acme/api#7 - Settings menu\nhttps://github.com/acme/web/pull/9"},
-		"issue":     {watch.KindIssueNew, "It already works.", "fixed acme/api#7 - Settings menu - It already works."},
+		"clean":                      {watch.KindPRReview, "Outcome: pushed\n\nAll three comments are fixed.\nhttps://github.com/acme/api/pull/7", ""},
+		"decisions":                  {watch.KindPRReview, "Outcome: pushed\n\n## Left for you\n- Decide who may edit the firm.\n- Add tests for AC18.\n", "answered the review on acme/api#7 - Settings menu\n2 left for you: Decide who may edit the firm."},
+		"merge order":                {watch.KindPRReview, "Outcome: pushed\n\n## Left for you\n- Merge acme/api#6 before acme/api#7.\n- Wait for CI to go green.\n", ""},
+		"decision after merge order": {watch.KindPRReview, "Outcome: pushed\n\n## Left for you\n- Merge acme/api#6 before acme/api#7.\n- Get a product answer on the filters.\n", "answered the review on acme/api#7 - Settings menu\n1 left for you: Get a product answer on the filters."},
+		"blocked":                    {watch.KindPRReview, "Outcome: blocked\n\nNo access to the repository.", "fixed acme/api#7 - Settings menu - No access to the repository."},
+		"new pull":                   {watch.KindPRReview, "Opened https://github.com/acme/web/pull/9", "fixed acme/api#7 - Settings menu\nhttps://github.com/acme/web/pull/9"},
+		"issue":                      {watch.KindIssueNew, "It already works.", "fixed acme/api#7 - Settings menu - It already works."},
 	} {
 		d := testDaemon(t)
 		d.loadWatchFiles()
