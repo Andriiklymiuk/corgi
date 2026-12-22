@@ -165,3 +165,42 @@ func TestWaitForDbsReady_WrapsError(t *testing.T) {
 		t.Fatalf("want error naming pg, got %v", err)
 	}
 }
+
+func TestRunUpAllStartsOnlyTheServicesGiven(t *testing.T) {
+	prev := utils.CorgiComposePathDir
+	utils.CorgiComposePathDir = t.TempDir()
+	t.Cleanup(func() { utils.CorgiComposePathDir = prev })
+
+	for _, name := range []string{"kept", "leftover"} {
+		dir := filepath.Join(utils.CorgiComposePathDir, utils.DbServicesRel(), name)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte("up:\n\t@touch ran\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	root := &cobra.Command{Use: "root"}
+	root.Flags().Bool("runOnce", false, "")
+	c := &cobra.Command{Use: "db"}
+	root.AddCommand(c)
+	c.Flags().Bool("upAll", false, "")
+	c.Flags().Bool("wait", false, "")
+	if err := c.Flags().Set("upAll", "true"); err != nil {
+		t.Fatal(err)
+	}
+
+	runUpAll(c, []utils.DatabaseService{{ServiceName: "kept"}})
+
+	ran := func(name string) bool {
+		_, err := os.Stat(filepath.Join(utils.CorgiComposePathDir, utils.DbServicesRel(), name, "ran"))
+		return err == nil
+	}
+	if !ran("kept") {
+		t.Fatal("the service in the compose file was not started")
+	}
+	if ran("leftover") {
+		t.Fatal("a leftover folder was started")
+	}
+}
