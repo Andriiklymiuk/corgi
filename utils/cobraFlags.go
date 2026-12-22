@@ -42,3 +42,24 @@ func ExecuteForEachService(cmdName string) {
 		fmt.Printf("%s is %s\n", file, cmdName)
 	}
 }
+
+func ExecuteForNamedServices(cmdName string, names []string) {
+	wanted := make(map[string]bool, len(names))
+	for _, name := range names {
+		wanted[name] = true
+	}
+	files, err := GetFoldersListInDirectory()
+	if err != nil {
+		return
+	}
+	for _, file := range files {
+		if !wanted[file] {
+			continue
+		}
+		if err := ExecuteCommandRun(file, "make", cmdName); err != nil {
+			fmt.Printf("Failed to %s service %s, error: %s\n", cmdName, file, err)
+			continue
+		}
+		fmt.Printf("%s is %s\n", file, cmdName)
+	}
+}

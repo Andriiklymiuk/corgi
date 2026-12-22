@@ -20,7 +20,11 @@ func runUpAll(cmd *cobra.Command, dbs []utils.DatabaseService) {
 	if up, _ := cmd.Flags().GetBool("upAll"); !up {
 		return
 	}
-	utils.ExecuteForEachService("up")
+	names := make([]string, 0, len(dbs))
+	for _, db := range dbs {
+		names = append(names, db.ServiceName)
+	}
+	utils.ExecuteForNamedServices("up", names)
 
 	if wait, _ := cmd.Flags().GetBool("wait"); wait {
 		ctx, cancel := context.WithTimeout(context.Background(), defaultReadyTimeout)

@@ -64,3 +64,33 @@ func TestExecuteForEachServiceWithDir(t *testing.T) {
 
 	ExecuteForEachService("stop")
 }
+
+func TestExecuteForNamedServicesSkipsFoldersNotNamed(t *testing.T) {
+	prev := CorgiComposePathDir
+	CorgiComposePathDir = t.TempDir()
+	t.Cleanup(func() { CorgiComposePathDir = prev })
+
+	for _, name := range []string{"kept", "leftover"} {
+		dir := filepath.Join(CorgiComposePathDir, DbServicesRel(), name)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		makefile := "up:\n\t@touch ran\n"
+		if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte(makefile), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ExecuteForNamedServices("up", []string{"kept", "not-created-yet"})
+
+	ran := func(name string) bool {
+		_, err := os.Stat(filepath.Join(CorgiComposePathDir, DbServicesRel(), name, "ran"))
+		return err == nil
+	}
+	if !ran("kept") {
+		t.Fatal("the service named in the compose file was not started")
+	}
+	if ran("leftover") {
+		t.Fatal("a leftover folder that the compose file no longer names was started")
+	}
+}
