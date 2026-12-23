@@ -1,6 +1,11 @@
 package cmd
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
 	"andriiklymiuk/corgi/utils"
 
 	"github.com/spf13/cobra"
@@ -39,6 +44,10 @@ func Execute() string {
 	rootCmd.CompletionOptions.HiddenDefaultCmd = true
 
 	registerCompletions()
+	if err := mistypedSubcommand(rootCmd, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "Error: "+err.Error())
+		exitProcess(1)
+	}
 
 	err := rootCmd.Execute()
 
@@ -134,4 +143,24 @@ func init() {
 		"Run this workspace under a named lease: own port block, own database names, own containers",
 	)
 	rootCmd.SetVersionTemplate("corgi version {{.Version}}\nChangelog: https://github.com/Andriiklymiuk/corgi/releases/tag/v{{.Version}}\n")
+}
+
+func mistypedSubcommand(root *cobra.Command, args []string) error {
+	group, rest, err := root.Find(args)
+	if err != nil || group == nil || !group.HasSubCommands() || group.Runnable() {
+		return nil
+	}
+	if group.ParseFlags(rest) != nil {
+		return nil
+	}
+	words := group.Flags().Args()
+	if len(words) == 0 || words[0] == "help" {
+		return nil
+	}
+	message := fmt.Sprintf("unknown command %q for %q", words[0], group.CommandPath())
+	group.SuggestionsMinimumDistance = 2
+	if suggestions := group.SuggestionsFor(words[0]); len(suggestions) > 0 {
+		message += "\n\nDid you mean this?\n\t" + strings.Join(suggestions, "\n\t")
+	}
+	return errors.New(message + "\n\nRun '" + group.CommandPath() + " --help' for the commands it has.")
 }

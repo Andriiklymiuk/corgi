@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -834,7 +835,7 @@ func checkUnattended(dir string) []agentCheck {
 		forgeCLICheck(haveGH, haveGlab, secrets.GitHub != "", secrets.GitLab != ""),
 	}
 	if len(p.fixing) > 0 {
-		checks = append(checks, pluginCheck(missingPluginDirs(p.fixing)))
+		checks = append(checks, pluginCheck(missingPluginDirs(p.fixing), olderPluginDirs(p.fixing, APP_VERSION)))
 	}
 	if p.codexFixes {
 		checks = append(checks, codexSkillsCheck())
@@ -1046,11 +1047,67 @@ func pluginInstalled(data []byte, name string) bool {
 	return false
 }
 
-func pluginCheck(missingIn []string) agentCheck {
+func pluginCheck(missingIn []string, olderIn []string) agentCheck {
 	const name = "corgi plugin"
-	if len(missingIn) == 0 {
-		return agentCheck{Name: name, OK: true, Detail: "installed for every account that fixes"}
+	if len(missingIn) > 0 {
+		return agentCheck{Name: name, Detail: "not installed under " + strings.Join(missingIn, ", ") + " - a fix runs /corgi:stories and /corgi:review, which live in it",
+			Fix: "in `claude` under that account: /plugin marketplace add Andriiklymiuk/corgi, then /plugin install corgi@corgi"}
 	}
-	return agentCheck{Name: name, Detail: "not installed under " + strings.Join(missingIn, ", ") + " - a fix runs /corgi:stories and /corgi:review, which live in it",
-		Fix: "in `claude` under that account: /plugin marketplace add Andriiklymiuk/corgi, then /plugin install corgi@corgi"}
+	if len(olderIn) > 0 {
+		return agentCheck{Name: name, Detail: "older than corgi " + APP_VERSION + ": " + strings.Join(olderIn, ", ") + " - a run reads the skills of that older version",
+			Fix: "`claude plugin marketplace update corgi && claude plugin update corgi@corgi` (for a second account, put CLAUDE_CONFIG_DIR=<its folder> in front), then `corgi agent skills install` when codex takes runs"}
+	}
+	return agentCheck{Name: name, OK: true, Detail: "installed and current for every account that fixes"}
+}
+
+func olderPluginDirs(fixing map[string]bool, running string) []string {
+	var older []string
+	for configDir := range fixing {
+		data, _ := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json"))
+		if v := pluginVersion(data, "corgi"); v != "" && versionOlder(v, running) {
+			older = append(older, v+" under "+configDir)
+		}
+	}
+	sort.Strings(older)
+	return older
+}
+
+func pluginVersion(data []byte, name string) string {
+	var f struct {
+		Plugins map[string][]struct {
+			Version string `json:"version"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		return ""
+	}
+	newest := ""
+	for key, installs := range f.Plugins {
+		if !strings.HasPrefix(key, name+"@") {
+			continue
+		}
+		for _, in := range installs {
+			if newest == "" || versionOlder(newest, in.Version) {
+				newest = in.Version
+			}
+		}
+	}
+	return newest
+}
+
+func versionOlder(version string, than string) bool {
+	a, b := strings.Split(strings.TrimPrefix(version, "v"), "."), strings.Split(strings.TrimPrefix(than, "v"), ".")
+	for i := 0; i < len(a) || i < len(b); i++ {
+		var x, y int
+		if i < len(a) {
+			x, _ = strconv.Atoi(a[i])
+		}
+		if i < len(b) {
+			y, _ = strconv.Atoi(b[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
 }

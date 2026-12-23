@@ -466,8 +466,37 @@ func TestUnattendedChecksNameWhatAFixTripsOver(t *testing.T) {
 	if !pluginInstalled(installed, "corgi") || pluginInstalled(installed, "corgi-bar") || pluginInstalled(nil, "corgi") {
 		t.Fatal("pluginInstalled misread installed_plugins.json")
 	}
-	if c := pluginCheck([]string{"/home/me/.claude"}); c.OK || !strings.Contains(c.Fix, "/plugin install corgi@corgi") {
+	if c := pluginCheck([]string{"/home/me/.claude"}, nil); c.OK || !strings.Contains(c.Fix, "/plugin install corgi@corgi") {
 		t.Fatalf("plugin check: %+v", c)
+	}
+	if c := pluginCheck(nil, []string{"2.78.6 under /home/me/.claude"}); c.OK || !strings.Contains(c.Fix, "claude plugin update corgi@corgi") || !strings.Contains(c.Detail, "2.78.6 under /home/me/.claude") {
+		t.Fatalf("an older plugin must be named with its update command: %+v", c)
+	}
+	if c := pluginCheck(nil, nil); !c.OK {
+		t.Fatalf("a current plugin is fine: %+v", c)
+	}
+	versioned := []byte(`{"version":2,"plugins":{"corgi@corgi":[{"scope":"user","version":"2.78.6"},{"scope":"project","version":"2.79.0"}],"corgi-guard@corgi":[{"version":"0.3.0"}]}}`)
+	if v := pluginVersion(versioned, "corgi"); v != "2.79.0" {
+		t.Fatalf("pluginVersion = %q, want the newest install of corgi itself", v)
+	}
+	if pluginVersion(installed, "corgi") != "" || pluginVersion(nil, "corgi") != "" {
+		t.Fatal("no version written means no version read")
+	}
+	for _, c := range []struct {
+		version, than string
+		older         bool
+	}{{"2.78.6", "2.79.0", true}, {"2.79.0", "2.79.0", false}, {"2.79.0", "2.78.6", false}, {"2.9.0", "2.10.0", true}, {"v2.79", "2.79.1", true}} {
+		if got := versionOlder(c.version, c.than); got != c.older {
+			t.Fatalf("versionOlder(%q, %q) = %v", c.version, c.than, got)
+		}
+	}
+	home := t.TempDir()
+	writeTestFile(t, filepath.Join(home, "plugins", "installed_plugins.json"), `{"plugins":{"corgi@corgi":[{"version":"2.78.6"}]}}`)
+	if got := olderPluginDirs(map[string]bool{home: true}, "2.79.0"); len(got) != 1 || got[0] != "2.78.6 under "+home {
+		t.Fatalf("olderPluginDirs = %v", got)
+	}
+	if got := olderPluginDirs(map[string]bool{home: true}, "2.78.6"); len(got) != 0 {
+		t.Fatalf("the same version is not older: %v", got)
 	}
 }
 
