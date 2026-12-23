@@ -248,6 +248,10 @@ func renderedLaunchdPlist(binary, outLog, errLog string, env map[string]string) 
 	</dict>
 	<key>ThrottleInterval</key>
 	<integer>10</integer>
+	<!-- Without this launchd runs the daemon, and every agent it starts,
+	     below anything started from a terminal: on a busy Mac they starve. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
 	<key>StandardOutPath</key>
 	<string>%s</string>
 	<key>StandardErrorPath</key>

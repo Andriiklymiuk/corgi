@@ -462,7 +462,7 @@ func anyCheckFailed(checks []agentCheck) bool {
 func collectAgentChecks() []agentCheck {
 	var checks []agentCheck
 
-	checks = append(checks, checkClaudeBinary(), checkAmbientAPIKey(), checkWakeLockSupport(), checkInstallSupport(), checkDaemonBinaryPath(), checkMenuBarApp())
+	checks = append(checks, checkClaudeBinary(), checkAmbientAPIKey(), checkWakeLockSupport(), checkInstallSupport(), checkDaemonBinaryPath(), checkDaemonPriority(), checkMenuBarApp())
 	if runtime.GOOS == "linux" {
 		checks = append(checks, checkNotifier())
 	}

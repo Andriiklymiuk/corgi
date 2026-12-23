@@ -168,3 +168,27 @@ func checkDaemonBinaryPath() agentCheck {
 	}
 	return agentCheck{Name: checkDaemonBinary, OK: true, Detail: stable + " (current)"}
 }
+
+const checkDaemonPriorityName = "daemon priority"
+
+func checkDaemonPriority() agentCheck {
+	if runtime.GOOS != "darwin" || !loginServiceInstalled() {
+		return agentCheck{Name: checkDaemonPriorityName, OK: true, Detail: "not applicable"}
+	}
+	raw, err := os.ReadFile(loginServicePath())
+	if err != nil {
+		return agentCheck{Name: checkDaemonPriorityName, OK: true, Detail: "not applicable"}
+	}
+	return daemonPriorityCheck(string(raw))
+}
+
+func daemonPriorityCheck(plist string) agentCheck {
+	if strings.Contains(plist, "<key>ProcessType</key>") {
+		return agentCheck{Name: checkDaemonPriorityName, OK: true, Detail: "the daemon and its agents run like anything started from a terminal"}
+	}
+	return agentCheck{
+		Name:   checkDaemonPriorityName,
+		Detail: "the login service runs the daemon and its agents below anything started from a terminal - on a busy Mac they wait",
+		Fix:    "`corgi agent install` rewrites the login service and restarts the daemon",
+	}
+}

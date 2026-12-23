@@ -68,3 +68,17 @@ func TestProgramFromServiceFile(t *testing.T) {
 		t.Fatal("sanity")
 	}
 }
+
+func TestTheLoginServiceRunsTheDaemonAtTerminalPriority(t *testing.T) {
+	plist := renderedLaunchdPlist("/Users/me/Library/Application Support/corgi/bin/corgi", "/o", "/e", nil)
+	if !strings.Contains(stripXMLComments(plist), "<key>ProcessType</key>\n\t<string>Interactive</string>") {
+		t.Fatal("the login service must ask launchd for interactive priority")
+	}
+	if c := daemonPriorityCheck(plist); !c.OK {
+		t.Fatalf("a fresh login service is fine: %+v", c)
+	}
+	older := strings.Replace(stripXMLComments(plist), "<key>ProcessType</key>\n\t<string>Interactive</string>\n", "", 1)
+	if c := daemonPriorityCheck(older); c.OK || !strings.Contains(c.Fix, "corgi agent install") {
+		t.Fatalf("a login service from before must be named with its fix: %+v", c)
+	}
+}
