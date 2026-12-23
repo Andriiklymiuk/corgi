@@ -378,3 +378,24 @@ func TestAFreshCloneCommitsAsTheWorkspaceThroughTheEnvironment(t *testing.T) {
 		t.Fatal("no workspace folder sets nothing")
 	}
 }
+
+func TestARoutineThatOnlyReadsOpensNoPullRequests(t *testing.T) {
+	out := "Fix needed today: the nightly test broke.\n- https://github.com/acme/api/pull/668 waits for a review\n- https://gitlab.com/acme/web/-/merge_requests/10 is stalled"
+	digest := watch.Event{Kind: watch.KindRoutine, Title: "digest"}
+	if got := pullsOpenedBy(WatchSpec{}, digest, out); len(got) != 0 {
+		t.Errorf("a digest names pull requests it read about, it opened none; got %v", got)
+	}
+	named := watch.Event{Kind: watch.KindRoutine, Title: "morning"}
+	spec := WatchSpec{Routines: []config.Routine{{Name: "morning", Kind: "digest", Prompt: "my own words"}}}
+	if got := pullsOpenedBy(spec, named, out); len(got) != 0 {
+		t.Errorf("a routine of a kind that only reads opened none, whatever its name; got %v", got)
+	}
+	notes := watch.Event{Kind: watch.KindRoutine, Title: "release-notes"}
+	if got := pullsOpenedBy(WatchSpec{}, notes, out); len(got) != 2 {
+		t.Errorf("a routine that opens pull requests reports them; got %v", got)
+	}
+	ticket := watch.Event{Kind: watch.KindIssueNew, Title: "digest"}
+	if got := pullsOpenedBy(WatchSpec{}, ticket, out); len(got) != 2 {
+		t.Errorf("a ticket run reports its pull requests; got %v", got)
+	}
+}

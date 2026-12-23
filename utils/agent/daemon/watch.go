@@ -2010,7 +2010,7 @@ func fixDoneBody(e watch.Event, links []string, out string) (body, note string) 
 
 func (d *Daemon) fixDone(ctx context.Context, run fixRun) {
 	spec, e, out := run.spec, run.e, run.out
-	links := uniqueStrings(prLink.FindAllString(out, -1))
+	links := pullsOpenedBy(spec, e, out)
 	for _, r := range e.Riders {
 		d.watchState.Fixes.Finish(r.Key, nil, "in one run with "+e.Ref, "", time.Now())
 	}

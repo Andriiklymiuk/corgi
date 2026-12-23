@@ -212,6 +212,24 @@ func (d *Daemon) routineReport(spec WatchSpec, e watch.Event, out string, failed
 	go d.ring(attention{title: notifyTitlePrefix + spec.Workspace, body: body, workspace: spec.Workspace, link: firstNonEmpty(report.URL, opens), run: e.Key})
 }
 
+func readsOnly(spec WatchSpec, e watch.Event) bool {
+	if e.Kind != watch.KindRoutine {
+		return false
+	}
+	if watch.ReadOnlyRoutine(e) {
+		return true
+	}
+	k, ok := watch.CatalogKind(firstNonEmpty(routineFor(spec, e).Kind, e.Title))
+	return ok && k.Reads
+}
+
+func pullsOpenedBy(spec WatchSpec, e watch.Event, out string) []string {
+	if readsOnly(spec, e) {
+		return nil
+	}
+	return uniqueStrings(prLink.FindAllString(out, -1))
+}
+
 // upkeepRoutine is a routine that works for the next session, not for the
 // person: what it filed is on the board, and only a failure is a push.
 func upkeepRoutine(spec WatchSpec, e watch.Event) bool {

@@ -115,7 +115,7 @@ func (d *Daemon) runBot(ctx context.Context, spec WatchSpec, b bots.Bot, e watch
 		go d.notifyAttentionAt(notifyTitlePrefix+b.Display(), fmt.Sprintf("%s on %s failed: %v - log: %s", b.Display(), e.Ref, runErr, logPath), spec.Workspace, e.URL)
 		return
 	}
-	links := uniqueStrings(prLink.FindAllString(string(out), -1))
+	links := pullsOpenedBy(spec, e, string(out))
 	note := clipText(plainLine(lastLine(string(out))), 200)
 	d.watchState.Fixes.Finish(key, links, note, "", time.Now())
 	if e.Kind == watch.KindRoutine {

@@ -1,6 +1,8 @@
 package watch
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -79,5 +81,29 @@ func TestTheCatalogDefaultsParse(t *testing.T) {
 	k, ok := CatalogKind("suggest")
 	if !ok || !strings.HasPrefix(k.Default, "weekly") || !strings.Contains(k.Prompt, "corgi agent task add") || !strings.Contains(k.Prompt, "Change no code") {
 		t.Fatalf("suggest: %+v", k)
+	}
+}
+
+func TestLoadFixLogDropsPullRequestsADigestOnlyNamed(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "watch"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saved := `{"started":[
+		{"key":"a","kind":"routine","ref":"routine/digest","prs":["https://github.com/acme/api/pull/1"]},
+		{"key":"b","kind":"routine","ref":"routine/release-notes","prs":["https://github.com/acme/api/pull/2"]},
+		{"key":"c","kind":"issue.new","ref":"ABC-1","prs":["https://github.com/acme/api/pull/3"]}]}`
+	if err := os.WriteFile(filepath.Join(dir, "watch", "fixes.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log := LoadFixLog(dir)
+	if len(log.Started) != 3 {
+		t.Fatalf("want 3 records, got %d", len(log.Started))
+	}
+	if len(log.Started[0].PRs) != 0 {
+		t.Errorf("a digest opened nothing, got %v", log.Started[0].PRs)
+	}
+	if len(log.Started[1].PRs) != 1 || len(log.Started[2].PRs) != 1 {
+		t.Errorf("runs that open pull requests keep them: %v %v", log.Started[1].PRs, log.Started[2].PRs)
 	}
 }

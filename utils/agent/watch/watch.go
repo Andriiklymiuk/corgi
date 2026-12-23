@@ -1150,6 +1150,11 @@ func LoadFixLog(agentDir string) *FixLog {
 	if data, err := os.ReadFile(l.path); err == nil {
 		_ = json.Unmarshal(data, l)
 	}
+	for i := range l.Started {
+		if l.Started[i].reportOnly() {
+			l.Started[i].PRs = nil
+		}
+	}
 	return l
 }
 
