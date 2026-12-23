@@ -27,15 +27,15 @@ corgi fixes exactly those two. It does not reimplement sessions, streaming,
 approvals, or cost tracking - Remote Control does all of that well, and doing it
 again would be worse.
 
-```
+```text
   phone / claude.ai/code
         │
         ▼
-  claude rc --spawn=worktree      ◄── supervised by corgi, not replaced
-        │                                   │
-        │ calls MCP tools                   │ restarts after the 10-minute exit,
-        ▼                                   │ a crash, or a reboot; holds a wake lock
-  corgi mcp                            corgi agent serve
+  claude rc --spawn=worktree   ◄── corgi agent serve supervises it:
+        │                          restarts it after the 10-minute exit,
+        │ calls MCP tools          a crash or a reboot; holds a wake lock
+        ▼
+  corgi mcp
         ├─► which stack is "the recipe app"?
         ├─► a worktree per repo, one branch
         └─► one diff across every repo

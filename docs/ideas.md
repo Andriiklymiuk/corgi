@@ -37,14 +37,19 @@ The agent (Claude Code or Codex, whichever the workspace runs) names the project
 corgi idea new "…"
    │
    ▼
-the page (markdown, on your disk)  ◄──  highlight words, comment, attach a sketch
-   ├─ in the browser     corgi idea open brewshift   (same port as the dashboard; the link is shareable)
-   ├─ in VS Code         right-click any .md: Open in Corgi Preview; threads in the editor
-   ├─ on the Mac         the Ideas tab, Share copies the link
-   ├─ on the phone       the Ideas tab, Share opens the share sheet
-   └─ the agent answers every comment, amends the page where asked, keeps the Tasks list in step
-                                                            │
-                                               Build it  ◄─┘  tasks on the board → a plan → the daemon builds, a worktree and a PR per task
+the page (markdown, on your disk)
+   │    people highlight words, comment, attach a sketch
+   │
+   ├─ in the browser   corgi idea open brewshift   (a link you can share)
+   ├─ in VS Code       right-click a .md: Open in Corgi Preview
+   ├─ on the Mac       the Ideas tab, Share copies the link
+   ├─ on the phone     the Ideas tab, Share opens the share sheet
+   │
+   ▼
+the agent answers every comment, amends the page, keeps Tasks in step
+   │
+   ▼
+Build it: tasks on the board ─► a plan ─► a worktree and a PR per task
 ```
 
 - **Highlight to comment.** Select words on the page and say what should change. The comment remembers the words (with a little context either side), so it stays put when the page is rewritten.

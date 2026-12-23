@@ -31,8 +31,10 @@ place for payments, auth and migrations.
 
 ## The loop on one ticket
 
-```
-new task ─▶ agent works ─▶ draft PR ─▶ you or a reviewer comment ─▶ agent works again ─▶ merge
+```text
+new task ─▶ agent works ─▶ draft PR ─▶ a person comments
+                ▲                            │
+                └────── agent works again ◄──┘        then merge
 ```
 
 ```bash

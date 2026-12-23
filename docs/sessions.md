@@ -93,15 +93,18 @@ row that says where it stands, and Allow, Deny, Send, Merge from the menu bar, t
 a Stream Deck or your phone - end-to-end encrypted, through your own machine.
 
 ```text
-  ticket / prompt ─► corgi agent watch --action fix     a session per ticket, in its own worktree
-                          │                              (--slots 3 runs three side by side)
-                          ▼
-              sessions.json ── the board ──► menu bar · VS Code · Stream Deck · corgi agent top
-                          │                              needs you / working / ready to merge …
-                          ▼
-                  the phone: Allow · Deny · talk to it · explain this diff · merge
-                          │
-              checks ✓ + approved ──► auto-merge (opt-in), a red build rerun once first
+ticket / prompt
+   │   corgi agent watch --action fix
+   ▼
+a session per ticket, in its own worktree   (--slots 3 runs three)
+   │
+   ▼
+sessions.json, the board
+   ├─► menu bar · VS Code · Stream Deck · corgi agent top
+   │     needs you / working / ready to merge …
+   ├─► the phone: Allow · Deny · talk to it · explain this diff · merge
+   ▼
+checks ✓ + approved ─► auto-merge (opt-in), a red build rerun once first
 ```
 
 - **One standing per session, card and inbox row** - *needs you*, *checks failing*, *ready to
