@@ -3,6 +3,7 @@ package utils
 import (
 	"andriiklymiuk/corgi/utils/art"
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -750,49 +751,38 @@ func ExecuteSeedMakeCommand(targetService string, makeCommand ...string) ([]byte
 }
 
 func CheckCommandExists(command string) error {
+	lines, err := ProbeCommand(command)
+	for _, line := range lines {
+		Info(line)
+	}
+	return err
+}
+
+func ProbeCommand(command string) ([]string, error) {
 	commandSlice := strings.Fields(command)
+	if len(commandSlice) == 0 {
+		return nil, fmt.Errorf("empty check command")
+	}
 	cmd := exec.Command(commandSlice[0], commandSlice[1:]...)
-
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		Info(err)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return []string{err.Error()}, err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		Info(err)
-	}
+	_ = cmd.Wait()
 
-	err = cmd.Start()
-	if err != nil {
-		Info(err)
-	}
-
-	scannerError := bufio.NewScanner(io.MultiReader(stderr))
-	scannerError.Split(bufio.ScanLines)
-	for scannerError.Scan() {
-		message := scannerError.Text()
-		Info(message)
-		if strings.Contains(message, "command not found") {
-			return fmt.Errorf("%s", message)
+	var lines []string
+	for _, output := range []string{stderr.String(), stdout.String()} {
+		if output == "" {
+			continue
+		}
+		for _, message := range strings.Split(strings.TrimRight(output, "\n"), "\n") {
+			lines = append(lines, message)
+			if strings.Contains(message, "command not found") {
+				return lines, fmt.Errorf("%s", message)
+			}
 		}
 	}
-
-	scanner := bufio.NewScanner(io.MultiReader(stdout))
-	scanner.Split(bufio.ScanLines)
-	for scanner.Scan() {
-		message := scanner.Text()
-		Info(message)
-		if strings.Contains(message, "command not found") {
-			return fmt.Errorf("%s", message)
-		}
-	}
-
-	err = cmd.Wait()
-	if err != nil {
-		if strings.Contains(err.Error(), "not started") {
-			return err
-		}
-	}
-
-	return nil
+	return lines, nil
 }

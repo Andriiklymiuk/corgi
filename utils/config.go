@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -501,7 +503,8 @@ func parseDatabaseServices(dbServicesData map[string]DatabaseService, describeFl
 		return nil, nil
 	}
 	var dbServices []DatabaseService
-	for indexName, db := range dbServicesData {
+	for _, indexName := range slices.Sorted(maps.Keys(dbServicesData)) {
+		db := dbServicesData[indexName]
 		if !IsServiceIncludedInFlag(DbServicesItemsFromFlag, indexName) {
 			SkippedDbServices[indexName] = true
 			continue
@@ -587,7 +590,8 @@ func parseServices(servicesData map[string]Service, describeFlag bool) []Service
 		return nil
 	}
 	var services []Service
-	for indexName, service := range servicesData {
+	for _, indexName := range slices.Sorted(maps.Keys(servicesData)) {
+		service := servicesData[indexName]
 		if !IsServiceIncludedInFlag(ServicesItemsFromFlag, indexName) {
 			SkippedServices[indexName] = true
 			continue
@@ -715,8 +719,8 @@ func parseRequired(requiredData map[string]Required, describeFlag bool) []Requir
 		return nil
 	}
 	var requiredInstructions []Required
-	for indexName, required := range requiredData {
-		requiredToAdd := required
+	for _, indexName := range slices.Sorted(maps.Keys(requiredData)) {
+		requiredToAdd := requiredData[indexName]
 		requiredToAdd.Name = indexName
 		requiredInstructions = append(requiredInstructions, requiredToAdd)
 		if describeFlag {
@@ -952,14 +956,34 @@ func getCorgiConfigFromAlert() (string, error) {
 	return file, nil
 }
 
+var composeSearchSkippedDirs = map[string]bool{
+	"node_modules": true, "vendor": true, "dist": true, "build": true, "target": true,
+	"Pods": true, "DerivedData": true, "__pycache__": true, "venv": true,
+	"corgi_services": true,
+}
+
+const composeSearchMaxDepth = 5
+
+func skipDirInComposeSearch(path string, name string) bool {
+	if path == "." {
+		return false
+	}
+	if strings.HasPrefix(name, ".") || composeSearchSkippedDirs[name] {
+		return true
+	}
+	return strings.Count(filepath.ToSlash(path), "/") >= composeSearchMaxDepth
+}
+
 func findCorgiYamlFiles() ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(".", func(path string, directory fs.DirEntry, err error) error {
 		if err != nil {
-			fmt.Println(err)
 			return nil
 		}
 		if directory.IsDir() {
+			if skipDirInComposeSearch(path, directory.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if filepath.Ext(path) != ".yml" && filepath.Ext(path) != ".yaml" {

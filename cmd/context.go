@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"sync"
 	"text/tabwriter"
 
 	"andriiklymiuk/corgi/utils"
@@ -109,10 +110,18 @@ func buildContextReport(corgi *utils.CorgiCompose) contextReport {
 			Status: statusOr(statuses, svc.ServiceName, svc.Port),
 			URL:    portURL(svc.Port),
 		}
-		if !contextNoGit {
-			entry.Repo = readContextRepo(svc.AbsolutePath)
-		}
 		report.Services = append(report.Services, entry)
+	}
+	if !contextNoGit {
+		var wg sync.WaitGroup
+		for i, svc := range corgi.Services {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				report.Services[i].Repo = readContextRepo(svc.AbsolutePath)
+			}()
+		}
+		wg.Wait()
 	}
 	sort.SliceStable(report.Services, func(i, j int) bool { return report.Services[i].Name < report.Services[j].Name })
 	sort.SliceStable(report.Databases, func(i, j int) bool { return report.Databases[i].Name < report.Databases[j].Name })

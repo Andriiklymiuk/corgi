@@ -1075,3 +1075,16 @@ func TestIsPlainShellWord(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeCommandReturnsOutputWithoutPrinting(t *testing.T) {
+	lines, err := ProbeCommand("echo one")
+	if err != nil || len(lines) != 1 || lines[0] != "one" {
+		t.Errorf("lines %v, err %v", lines, err)
+	}
+	if _, err := ProbeCommand(""); err == nil {
+		t.Error("an empty check command must fail")
+	}
+	if lines, err := ProbeCommand("totally-missing-cmd-xyz"); err == nil || len(lines) == 0 {
+		t.Errorf("a missing program must fail and say why: lines %v, err %v", lines, err)
+	}
+}

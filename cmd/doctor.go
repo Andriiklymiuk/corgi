@@ -198,6 +198,7 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 		return
 	}
 
+	prewarmDoctorProbes(corgi)
 	requiredOK := RunRequired(corgi.Required)
 	dockerOK := runDockerCheck(corgi)
 	ciOK := printCIChecks(corgi)
@@ -253,6 +254,7 @@ func runDoctorJSON(corgi *utils.CorgiCompose) {
 
 func buildDoctorResult(corgi *utils.CorgiCompose) doctorResult {
 	var res doctorResult
+	prewarmDoctorProbes(corgi)
 
 	for _, r := range utils.ActiveRequired(corgi.Required) {
 		found, _ := checkRequiredIsFoundQuiet(r)
@@ -264,7 +266,7 @@ func buildDoctorResult(corgi *utils.CorgiCompose) doctorResult {
 	}
 
 	if len(corgi.DatabaseServices) > 0 {
-		dockerOK := utils.IsDockerRunning()
+		dockerOK := dockerRunningProbe()
 		c := doctorCheck{Name: "docker", OK: dockerOK}
 		if !dockerOK {
 			c.Detail = "Docker daemon not reachable"
@@ -276,7 +278,7 @@ func buildDoctorResult(corgi *utils.CorgiCompose) doctorResult {
 	res.Checks = append(res.Checks, k8sToolChecks(corgi)...)
 
 	for _, p := range collectDeclaredPorts(corgi) {
-		busy := utils.IsPortListening(p.Port)
+		busy := portListeningProbe(p.Port)
 		c := doctorCheck{Name: fmt.Sprintf("port:%d", p.Port), OK: !busy}
 		if busy {
 			owner := utils.PortOwner(p.Port)
@@ -361,7 +363,7 @@ func checkRequiredIsFoundQuiet(required utils.Required) (bool, string) {
 	if required.CheckCmd != "" {
 		cmdToRunForCheck = required.CheckCmd
 	}
-	if err := utils.CheckCommandExists(cmdToRunForCheck); err != nil {
+	if _, err := probeRequiredCommand(cmdToRunForCheck); err != nil {
 		return false, err.Error()
 	}
 	return true, ""
@@ -395,7 +397,7 @@ func runDockerCheck(corgi *utils.CorgiCompose) bool {
 		return true
 	}
 	fmt.Println()
-	if utils.IsDockerRunning() {
+	if dockerRunningProbe() {
 		fmt.Println("✅", art.GreenColor, "Docker daemon is running", art.WhiteColor)
 		return true
 	}
@@ -443,7 +445,7 @@ func runPortChecks(corgi *utils.CorgiCompose) bool {
 	fmt.Println("🔌 Port availability:")
 	allFree := true
 	for _, p := range ports {
-		if utils.IsPortListening(p.Port) {
+		if portListeningProbe(p.Port) {
 			owner := utils.PortOwner(p.Port)
 			if owner == "" {
 				owner = fmt.Sprintf("(unidentified - try: sudo lsof -nP -i:%d)", p.Port)
@@ -518,7 +520,10 @@ func checkRequiredIsFound(required utils.Required) (bool, string) {
 		cmdToRunForCheck = required.Name
 	}
 
-	err := utils.CheckCommandExists(cmdToRunForCheck)
+	lines, err := probeRequiredCommand(cmdToRunForCheck)
+	for _, line := range lines {
+		utils.Info(line)
+	}
 	if err != nil {
 		return false, fmt.Sprintf("\n❌ %s is not found: %s\n", required.Name, err.Error())
 	}

@@ -3,6 +3,8 @@ package utils
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -1135,6 +1137,36 @@ func TestGetCorgiConfigFromAlertNonInteractive(t *testing.T) {
 	}
 }
 
+func TestFindCorgiYamlFilesSkipsHeavyAndDeepFolders(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write := func(path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("services: {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("stack/corgi-compose.yml")
+	write("a/b/c/d/corgi-compose.yaml")
+	write("node_modules/pkg/corgi-compose.yml")
+	write(".git/corgi-compose.yml")
+	write("corgi_services/.worktrees/x/corgi-compose.yml")
+	write("a/b/c/d/e/f/corgi-compose.yml")
+	write("stack/other.yml")
+
+	files, err := findCorgiYamlFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(files)
+	want := []string{filepath.Join("a", "b", "c", "d", "corgi-compose.yaml"), filepath.Join("stack", "corgi-compose.yml")}
+	if !reflect.DeepEqual(files, want) {
+		t.Errorf("got %v, want %v", files, want)
+	}
+}
+
 func TestCleanCorgiServicesFolderPreservesSnapshots(t *testing.T) {
 	prev := CorgiComposePathDir
 	dir := t.TempDir()
@@ -1217,5 +1249,21 @@ func TestParseRequiredKeepsSkipInCi(t *testing.T) {
 		if r.Name == "docker" && r.SkipInCi {
 			t.Error("skipInCi must default to false")
 		}
+	}
+}
+
+func TestParseKeepsNameOrder(t *testing.T) {
+	services := parseServices(map[string]Service{"web": {}, "api": {}, "mobile": {}}, false)
+	required := parseRequired(map[string]Required{"jq": {}, "docker": {}, "yarn": {}}, false)
+	var names []string
+	for _, service := range services {
+		names = append(names, service.ServiceName)
+	}
+	for _, tool := range required {
+		names = append(names, tool.Name)
+	}
+	want := []string{"api", "mobile", "web", "docker", "jq", "yarn"}
+	if !reflect.DeepEqual(names, want) {
+		t.Errorf("got %v, want %v", names, want)
 	}
 }
