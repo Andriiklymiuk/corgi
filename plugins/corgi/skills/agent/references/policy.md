@@ -53,6 +53,8 @@ and `task done TASK-3` when nothing is left. `corgi agent refresh` reloads
 everything now - sessions rescanned, every tracker polled, the board
 published - when a person says the board looks stale.
 
+**Read one task**: `corgi agent task show TASK-3` prints its description, links and every comment (`--json` for the same as data). Read it before you work on, answer or close a task; the list shows titles only.
+
 **A task's links, owner and order**: `corgi agent task link TASK-3 <url>…`
 ties it to a Jira or Linear ticket or a GitHub or GitLab pull request (`--rm`
 takes one off). `corgi agent task claim TASK-3 [--as name]` says who holds it

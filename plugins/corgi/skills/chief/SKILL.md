@@ -27,6 +27,7 @@ Never keep the list in this chat: a compaction loses it. Every piece of work is 
 | see sessions and who waits | `corgi agent sessions --json` |
 | add the person's own work | `corgi agent task add "<title>" --workspace <ws> --body "<what, and how we know it is done>"` |
 | add something from mail, chat or a wiki | the same, plus `--from "<stable id or link>"` |
+| read a task in full | `corgi agent task show TASK-3` (description, links, comments) |
 | move or finish a task | `corgi agent task move TASK-3 Review`, `corgi agent task done TASK-3` |
 | see what runs left for a person | `corgi agent left` |
 

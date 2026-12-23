@@ -28,6 +28,7 @@ a tracker.
 
   corgi agent task add "Meta SDK on iOS" --workspace app --body "App Events, not the pixel"
   corgi agent task list
+  corgi agent task show TASK-3            its description, links and comments
   corgi agent watch work TASK-3           a session on it: the description is the prompt
   corgi agent task move TASK-3 Review     the session runs this when a draft PR is up
   corgi agent task done TASK-3
