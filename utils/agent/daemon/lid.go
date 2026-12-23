@@ -3,7 +3,9 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -24,6 +26,7 @@ const (
 	guardTick       = 5 * time.Second
 	lidRecheckEvery = time.Minute
 	guardSleptAfter = 90 * time.Second
+	lidDarkCheckFor = 20 * time.Second
 	guardRepeatGap  = 10 * time.Minute
 )
 
@@ -63,7 +66,14 @@ func (d *Daemon) watchLid(ctx context.Context) {
 		lidClosedNow.Store(closed)
 		d.setLid(closed)
 	}
-	if !g.closed {
+	d.recallClosedLidBrightness()
+	closedAt, darkChecked := time.Now(), time.Now()
+	if g.closed {
+		if !hasExternalDisplay() {
+			d.dimForClosedLid()
+		}
+	} else {
+		d.relightAfterMissedOpen()
 		d.rememberLitBrightness()
 	}
 	step := func(now time.Time, closed, known bool) {
@@ -80,6 +90,7 @@ func (d *Daemon) watchLid(ctx context.Context) {
 			lidClosedNow.Store(closed)
 			d.setLid(closed)
 			d.lidChanged(closed)
+			closedAt, darkChecked = now, now
 		}
 	}
 	moved := lidMoves()
@@ -106,6 +117,10 @@ func (d *Daemon) watchLid(ctx context.Context) {
 				asked = now
 			}
 			step(now, closed, known)
+			if g.closed && (now.Sub(closedAt) <= lidDarkCheckFor || now.Sub(darkChecked) >= lidRecheckEvery) {
+				darkChecked = now
+				d.keepClosedLidDark()
+			}
 		}
 	}
 }
@@ -235,6 +250,9 @@ var hasExternalDisplay = func() bool {
 	if runtime.GOOS != "darwin" {
 		return false
 	}
+	if external, native := nativeExternalDisplay(); native {
+		return external
+	}
 	out, err := exec.Command("system_profiler", "SPDisplaysDataType").Output()
 	if err != nil {
 		return false
@@ -280,9 +298,17 @@ func (d *Daemon) lidChanged(closed bool) {
 	if d.lidMuted.Swap(false) {
 		setMuted(false)
 	}
+	remembered := d.takeClosedLidBrightness()
 	now, known := readBrightness()
-	if level, change := brightnessOnOpen(float64(d.lidBrightness.Swap(0))/1000, float64(d.lidLastLit.Load())/1000, now, known); change {
-		setBrightness(level)
+	if remembered >= darkBelow && known && now >= darkBelow {
+		utils.Infof("agent: lid: open - the screen was lit at %s under the closed lid\n", brightnessPercent(now))
+	}
+	if level, change := brightnessOnOpen(remembered, float64(d.lidLastLit.Load())/1000, now, known); change {
+		if setBrightnessSurely(level) {
+			utils.Infof("agent: lid: open - the screen is back at %s\n", brightnessPercent(level))
+		} else {
+			utils.Infof("agent: lid: open - the screen did not take %s\n", brightnessPercent(level))
+		}
 	}
 	if d.Awake != nil && d.AwakePolicy != nil {
 		_, display := d.AwakePolicy()
@@ -298,15 +324,81 @@ func (d *Daemon) rememberLitBrightness() {
 
 func (d *Daemon) dimForClosedLid() {
 	level, known := readBrightness()
-	if !known || level < darkBelow {
+	if !known {
+		utils.Info("agent: lid: closed - the screen's brightness cannot be read right now, it is asked again in a few seconds")
+		return
+	}
+	if level < darkBelow {
 		return
 	}
 	d.lidLastLit.Store(int64(level * 1000))
 	if closed, sure := readClamshell(); sure && !closed {
 		return
 	}
-	d.lidBrightness.Store(int64(level * 1000))
-	setBrightness(0)
+	if d.lidBrightness.CompareAndSwap(0, int64(level*1000)) {
+		d.keepClosedLidBrightness(level)
+	}
+	if setBrightnessSurely(0) {
+		utils.Infof("agent: lid: closed - the screen is dark, it was at %s\n", brightnessPercent(level))
+	} else {
+		utils.Infof("agent: lid: closed - the screen did not go dark, it stays at %s; it is asked again in a few seconds\n", brightnessPercent(level))
+	}
+}
+
+func (d *Daemon) keepClosedLidDark() {
+	level, known := readBrightness()
+	if !known || level < darkBelow || hasExternalDisplay() {
+		return
+	}
+	utils.Infof("agent: lid: the screen is lit at %s under the closed lid - dark again\n", brightnessPercent(level))
+	d.dimForClosedLid()
+}
+
+func (d *Daemon) relightAfterMissedOpen() {
+	remembered := d.takeClosedLidBrightness()
+	if remembered < darkBelow {
+		return
+	}
+	if now, known := readBrightness(); !known || now >= darkBelow || hasExternalDisplay() {
+		return
+	}
+	if setBrightnessSurely(remembered) {
+		utils.Infof("agent: lid: opened while the daemon was away - the screen is back at %s\n", brightnessPercent(remembered))
+	}
+}
+
+func (d *Daemon) closedLidBrightnessPath() string {
+	if d.Dir == "" {
+		return ""
+	}
+	return filepath.Join(d.Dir, "lid-brightness")
+}
+
+func (d *Daemon) keepClosedLidBrightness(level float64) {
+	if path := d.closedLidBrightnessPath(); path != "" {
+		_ = os.WriteFile(path, []byte(strconv.FormatFloat(level, 'f', 3, 64)), 0o600)
+	}
+}
+
+func (d *Daemon) recallClosedLidBrightness() {
+	path := d.closedLidBrightnessPath()
+	if path == "" {
+		return
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	if level, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64); err == nil && level >= darkBelow && level <= fullBrightness {
+		d.lidBrightness.CompareAndSwap(0, int64(level*1000))
+	}
+}
+
+func (d *Daemon) takeClosedLidBrightness() float64 {
+	if path := d.closedLidBrightnessPath(); path != "" {
+		_ = os.Remove(path)
+	}
+	return float64(d.lidBrightness.Swap(0)) / 1000
 }
 
 func (d *Daemon) keepAwakeNow() bool {

@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 	hasExternalDisplay = func() bool { return false }
 	readBrightness = func() (float64, bool) { return 0, false }
 	setBrightness = func(float64) {}
+	brightnessSettle = 0
 	readFreeGB = func(string) (int, bool) { return 200, true }
 	os.Exit(m.Run())
 }

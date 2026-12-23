@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -224,5 +226,112 @@ func TestALidOpenedAgainBeforeTheDimIsLeftLit(t *testing.T) {
 	d.lidChanged(true)
 	if *level != 0.6 {
 		t.Fatalf("dimmed to %v under a lid that is open again", *level)
+	}
+}
+
+func TestAScreenThatDoesNotGoDarkAtOnceIsAskedAgain(t *testing.T) {
+	level := fakeBrightness(t, 0.6)
+	refused := 2
+	setBrightness = func(to float64) {
+		if refused > 0 {
+			refused--
+			return
+		}
+		*level = to
+	}
+	d := testDaemon(t)
+	d.lidChanged(true)
+	if *level != 0 {
+		t.Fatalf("a screen that refused twice stayed at %v", *level)
+	}
+	d.lidChanged(false)
+	if *level != 0.6 {
+		t.Fatalf("opened at %v, was 0.6", *level)
+	}
+}
+
+func TestTheBrightnessBeforeTheLidClosedSurvivesADaemonRestart(t *testing.T) {
+	level := fakeBrightness(t, 0.45)
+	d := testDaemon(t)
+	d.lidChanged(true)
+	if *level != 0 {
+		t.Fatalf("closed at %v", *level)
+	}
+
+	restarted := testDaemon(t)
+	restarted.Dir = d.Dir
+	restarted.recallClosedLidBrightness()
+	restarted.lidChanged(false)
+	if *level != 0.45 {
+		t.Fatalf("a restarted daemon opened the lid at %v, the screen was at 0.45", *level)
+	}
+	if _, err := os.Stat(filepath.Join(d.Dir, "lid-brightness")); err == nil {
+		t.Fatal("the remembered level must go once the screen is back")
+	}
+}
+
+func TestALidOpenedWhileTheDaemonWasAwayGetsItsScreenBack(t *testing.T) {
+	level := fakeBrightness(t, 0.7)
+	d := testDaemon(t)
+	d.lidChanged(true)
+
+	restarted := testDaemon(t)
+	restarted.Dir = d.Dir
+	restarted.recallClosedLidBrightness()
+	restarted.relightAfterMissedOpen()
+	if *level != 0.7 {
+		t.Fatalf("the open lid stayed dark at %v", *level)
+	}
+}
+
+func TestAScreenLitUnderAClosedLidGoesDarkAgainAndKeepsItsFirstLevel(t *testing.T) {
+	level := fakeBrightness(t, 0.6)
+	d := testDaemon(t)
+	d.lidChanged(true)
+	*level = 0.9
+	d.keepClosedLidDark()
+	if *level != 0 {
+		t.Fatalf("lit again under the closed lid: %v", *level)
+	}
+	d.lidChanged(false)
+	if *level != 0.6 {
+		t.Fatalf("opened at %v, the screen was at 0.6 before the lid closed", *level)
+	}
+}
+
+func TestASecondDisplayIsNeverDimmedUnderAClosedLid(t *testing.T) {
+	level := fakeBrightness(t, 0.8)
+	hasExternalDisplay = func() bool { return true }
+	d := testDaemon(t)
+	d.keepClosedLidDark()
+	if *level != 0.8 {
+		t.Fatalf("a monitor someone looks at went to %v", *level)
+	}
+}
+
+func TestTheRealScreenIsReadWithoutAHelperProgram(t *testing.T) {
+	mode := os.Getenv("CORGI_REAL_SCREEN")
+	if mode == "" {
+		t.Skip("CORGI_REAL_SCREEN=read reads this Mac's screen, =set also moves its brightness and puts it back")
+	}
+	level, known, native := nativeBrightness()
+	external, externalNative := nativeExternalDisplay()
+	t.Logf("brightness %.3f known %v native %v, a second display %v native %v", level, known, native, external, externalNative)
+	if !native || !externalNative {
+		t.Fatal("the screen calls did not load")
+	}
+	out, err := runBrightnessScript("var out = Ref(); $.DisplayServicesGetBrightness(display, out) + ' ' + out[0];")
+	t.Logf("the script reads %q (%v)", out, err)
+	if mode != "set" || !known {
+		return
+	}
+	for _, to := range []float64{0.35, level} {
+		start := time.Now()
+		nativeSetBrightness(to)
+		now, _, _ := nativeBrightness()
+		t.Logf("set %.3f, read %.3f, took %s", to, now, time.Since(start))
+		if now < to-0.02 || now > to+0.02 {
+			t.Fatalf("the screen did not take %.3f", to)
+		}
 	}
 }

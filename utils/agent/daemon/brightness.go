@@ -2,10 +2,12 @@ package daemon
 
 import (
 	"fmt"
+	"math"
 	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const brightnessScript = `ObjC.import('CoreGraphics');
@@ -19,6 +21,9 @@ var readBrightness = func() (level float64, known bool) {
 	if runtime.GOOS != "darwin" {
 		return 0, false
 	}
+	if level, known, native := nativeBrightness(); native {
+		return level, known
+	}
 	out, err := runBrightnessScript("var out = Ref(); $.DisplayServicesGetBrightness(display, out) + ' ' + out[0];")
 	fields := strings.Fields(out)
 	if err != nil || len(fields) != 2 || fields[0] != "0" {
@@ -29,7 +34,7 @@ var readBrightness = func() (level float64, known bool) {
 }
 
 var setBrightness = func(level float64) {
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" || nativeSetBrightness(level) {
 		return
 	}
 	_, _ = runBrightnessScript(fmt.Sprintf("$.DisplayServicesSetBrightness(display, %.3f);", level))
@@ -42,6 +47,26 @@ func runBrightnessScript(body string) (string, error) {
 
 const fullBrightness = 1.0
 const darkBelow = 0.01
+const brightnessTries = 4
+
+var brightnessSettle = 300 * time.Millisecond
+
+func setBrightnessSurely(level float64) bool {
+	for try := 0; try < brightnessTries; try++ {
+		if try > 0 {
+			time.Sleep(brightnessSettle)
+		}
+		setBrightness(level)
+		if now, known := readBrightness(); known && math.Abs(now-level) <= 0.02 {
+			return true
+		}
+	}
+	return false
+}
+
+func brightnessPercent(level float64) string {
+	return strconv.Itoa(int(math.Round(level*100))) + "%"
+}
 
 func brightnessOnOpen(remembered, lastLit, now float64, nowKnown bool) (level float64, change bool) {
 	if remembered >= darkBelow {
