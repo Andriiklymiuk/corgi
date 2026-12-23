@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1054,7 +1056,7 @@ func pluginCheck(missingIn []string, olderIn []string) agentCheck {
 			Fix: "in `claude` under that account: /plugin marketplace add Andriiklymiuk/corgi, then /plugin install corgi@corgi"}
 	}
 	if len(olderIn) > 0 {
-		return agentCheck{Name: name, Detail: "older than corgi " + APP_VERSION + ": " + strings.Join(olderIn, ", ") + " - a run reads the skills of that older version",
+		return agentCheck{Name: name, Detail: "its skills are not the ones of corgi " + APP_VERSION + ": " + strings.Join(olderIn, ", ") + " - a run reads the older skills",
 			Fix: "`claude plugin marketplace update corgi && claude plugin update corgi@corgi` (for a second account, put CLAUDE_CONFIG_DIR=<its folder> in front), then `corgi agent skills install` when codex takes runs"}
 	}
 	return agentCheck{Name: name, OK: true, Detail: "installed and current for every account that fixes"}
@@ -1064,7 +1066,7 @@ func olderPluginDirs(fixing map[string]bool, running string) []string {
 	var older []string
 	for configDir := range fixing {
 		data, _ := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json"))
-		if v := pluginVersion(data, "corgi"); v != "" && versionOlder(v, running) {
+		if v, installed := newestPluginInstall(data, "corgi"); v != "" && versionOlder(v, running) && pluginSkillsBehind(installed) {
 			older = append(older, v+" under "+configDir)
 		}
 	}
@@ -1072,27 +1074,65 @@ func olderPluginDirs(fixing map[string]bool, running string) []string {
 	return older
 }
 
-func pluginVersion(data []byte, name string) string {
+func newestPluginInstall(data []byte, name string) (version string, installPath string) {
 	var f struct {
 		Plugins map[string][]struct {
-			Version string `json:"version"`
+			Version     string `json:"version"`
+			InstallPath string `json:"installPath"`
 		} `json:"plugins"`
 	}
 	if err := json.Unmarshal(data, &f); err != nil {
-		return ""
+		return "", ""
 	}
-	newest := ""
 	for key, installs := range f.Plugins {
 		if !strings.HasPrefix(key, name+"@") {
 			continue
 		}
 		for _, in := range installs {
-			if newest == "" || versionOlder(newest, in.Version) {
-				newest = in.Version
+			if version == "" || versionOlder(version, in.Version) {
+				version, installPath = in.Version, in.InstallPath
 			}
 		}
 	}
-	return newest
+	return version, installPath
+}
+
+var pluginSkillsBehind = func(installPath string) bool {
+	if BundledSkills == nil || installPath == "" {
+		return false
+	}
+	bundled, err := fs.Sub(BundledSkills, skillsDirectory)
+	if err != nil {
+		return false
+	}
+	want, err := hashFiles(bundled)
+	if err != nil {
+		return false
+	}
+	have, err := hashFiles(os.DirFS(filepath.Join(installPath, "skills")))
+	return err == nil && have != want
+}
+
+func hashFiles(files fs.FS) (string, error) {
+	h := sha256.New()
+	err := fs.WalkDir(files, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(files, p)
+		if err != nil {
+			return err
+		}
+		h.Write([]byte(p))
+		h.Write([]byte{0})
+		h.Write(data)
+		h.Write([]byte{0})
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func versionOlder(version string, than string) bool {

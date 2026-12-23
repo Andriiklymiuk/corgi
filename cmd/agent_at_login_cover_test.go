@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"andriiklymiuk/corgi/utils/agent/workspace"
@@ -476,11 +477,14 @@ func TestUnattendedChecksNameWhatAFixTripsOver(t *testing.T) {
 		t.Fatalf("a current plugin is fine: %+v", c)
 	}
 	versioned := []byte(`{"version":2,"plugins":{"corgi@corgi":[{"scope":"user","version":"2.78.6"},{"scope":"project","version":"2.79.0"}],"corgi-guard@corgi":[{"version":"0.3.0"}]}}`)
-	if v := pluginVersion(versioned, "corgi"); v != "2.79.0" {
-		t.Fatalf("pluginVersion = %q, want the newest install of corgi itself", v)
+	if v, _ := newestPluginInstall(versioned, "corgi"); v != "2.79.0" {
+		t.Fatalf("newestPluginInstall = %q, want the newest install of corgi itself", v)
 	}
-	if pluginVersion(installed, "corgi") != "" || pluginVersion(nil, "corgi") != "" {
+	if v, _ := newestPluginInstall(installed, "corgi"); v != "" {
 		t.Fatal("no version written means no version read")
+	}
+	if v, _ := newestPluginInstall(nil, "corgi"); v != "" {
+		t.Fatal("no file means no version")
 	}
 	for _, c := range []struct {
 		version, than string
@@ -491,9 +495,25 @@ func TestUnattendedChecksNameWhatAFixTripsOver(t *testing.T) {
 		}
 	}
 	home := t.TempDir()
-	writeTestFile(t, filepath.Join(home, "plugins", "installed_plugins.json"), `{"plugins":{"corgi@corgi":[{"version":"2.78.6"}]}}`)
-	if got := olderPluginDirs(map[string]bool{home: true}, "2.79.0"); len(got) != 1 || got[0] != "2.78.6 under "+home {
-		t.Fatalf("olderPluginDirs = %v", got)
+	writeTestFile(t, filepath.Join(home, "plugins", "installed_plugins.json"), `{"plugins":{"corgi@corgi":[{"version":"2.78.6","installPath":"/cache/corgi/2.78.6"}]}}`)
+	realCompare := pluginSkillsBehind
+	t.Cleanup(func() { pluginSkillsBehind = realCompare })
+	asked := ""
+	pluginSkillsBehind = func(installPath string) bool { asked = installPath; return true }
+	if got := olderPluginDirs(map[string]bool{home: true}, "2.79.0"); len(got) != 1 || got[0] != "2.78.6 under "+home || asked != "/cache/corgi/2.78.6" {
+		t.Fatalf("olderPluginDirs = %v, compared %q", got, asked)
+	}
+	pluginSkillsBehind = func(string) bool { return false }
+	if got := olderPluginDirs(map[string]bool{home: true}, "2.79.0"); len(got) != 0 {
+		t.Fatalf("an older version with the same skills is not worth a line: %v", got)
+	}
+	pluginSkillsBehind = func(string) bool { return true }
+	same, changed := fstest.MapFS{"review/SKILL.md": {Data: []byte("a")}}, fstest.MapFS{"review/SKILL.md": {Data: []byte("b")}}
+	one, _ := hashFiles(same)
+	again, _ := hashFiles(fstest.MapFS{"review/SKILL.md": {Data: []byte("a")}})
+	other, _ := hashFiles(changed)
+	if one == "" || one != again || one == other {
+		t.Fatal("hashFiles must tell the same files from changed ones")
 	}
 	if got := olderPluginDirs(map[string]bool{home: true}, "2.78.6"); len(got) != 0 {
 		t.Fatalf("the same version is not older: %v", got)
