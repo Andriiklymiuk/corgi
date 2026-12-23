@@ -175,17 +175,17 @@ const dbCyl = (x, y, p, fill = 0) => (p <= 0 ? "" : G(
 
 function s0(t) {
 	const errs = [
-		{ x: 70, y: 70, title: "api", line: "{r}error{/} connect ECONNREFUSED 127.0.0.1:5432", a: .5 },
-		{ x: 880, y: 60, title: "web", line: "{r}TypeError:{/} API_URL is undefined", a: 1.2 },
-		{ x: 905, y: 300, title: "mobile", line: "{y}WARN{/} POST /v2/login → 404", a: 1.9 },
+		{ x: 50, y: 56, title: "api", line: "{r}error{/} connect ECONNREFUSED :5432", a: .5 },
+		{ x: 850, y: 46, title: "web", line: "{r}TypeError:{/} API_URL is undefined", a: 1.2 },
+		{ x: 870, y: 290, title: "mobile", line: "{y}WARN{/} POST /v2/login → 404", a: 1.9 },
 	];
-	const terms = errs.map((e, i) => term({ x: e.x, y: e.y, w: 330, h: 104, title: e.title, lines: [e.line, "{d}retrying…{/}"], n: t > e.a + .5 ? 2 : 1, fs: 12, s: pop(t, e.a), rot: sin(t * 7 + i * 2) * 1.6 })).join("");
-	const tangle = P("M400 130 C520 60 560 250 640 210 S760 60 880 110 C980 150 820 250 905 350 C820 420 700 250 640 300 S470 330 400 180 C460 250 600 340 640 330", seg(t, 2.2, 5.5), `stroke="${RED}" stroke-width="2.6" opacity=".75"`);
+	const terms = errs.map((e, i) => term({ x: e.x, y: e.y, w: 390, h: 118, title: e.title, lines: [e.line, "{d}retrying…{/}"], n: t > e.a + .5 ? 2 : 1, fs: 15, s: pop(t, e.a), rot: sin(t * 7 + i * 2) * 1.6 })).join("");
+	const tangle = P("M440 130 C540 60 570 250 640 210 S750 60 850 110 C950 150 800 250 870 350 C800 420 700 250 640 300 S490 330 440 180 C480 250 600 340 640 330", seg(t, 2.2, 5.5), `stroke="${RED}" stroke-width="2.6" opacity=".75"`);
 	const marks = ["?"].map((m, i) => { const p = pop(t, 2.8 + i * .6); return p > 0 ? G(T(0, 0, m, 64, `text-anchor="middle" fill="${RED}" style="fill:${RED}"`), at(640, 318 + sin(t * 3) * 3, p, 0)) : ""; }).join("");
 	const desk = P("M500 470 H800 M520 470 V560 M780 470 V560", seg(t, 0, .8)) + P("M690 468 h74 M700 468 l-10 -52 h72 l8 52", seg(t, .2, 1), 'fill="var(--paper)"') + P("M585 524 h40 M605 524 V560", seg(t, .1, .7));
 	const dev = person({ x: 606, y: 560, sit: true, mood: t > 2 ? "frown" : "flat", sweat: seg(t, 2, 3), t, la: [70 + sin(t * 16) * 5, 100], ra: [60 + cos(t * 16) * 5, 95], tilt: sin(t * 3) * 4 });
 	return terms + svg(ground(seg(t, 0, 1)) + desk + dev + tangle + marks) +
-		cap(t, .5, 4.1, "One feature: checkout in one tap.<small>A feature is never one repo.</small>") + cap(t, 4.2, 8, "It's an API change, a web change,<small>a mobile change, and a migration.</small>");
+		cap(t, .5, 4.1, "One small feature: checkout in one tap.<small>But a feature is never one repo.</small>") + cap(t, 4.2, 8, "It's an API change, a web change,<small>a mobile change, and a migration.</small>");
 }
 
 const YML = ["db_services:", "  db:", "    driver: postgres", "    seedFromFilePath: ./seed.sql", "services:", "  api:", "    cloneFrom: github.com/acme/api", "    depends_on_db: [db]", "  web:", "    depends_on_services: [api]"];
@@ -311,7 +311,7 @@ function s5(t) {
 		svg(ground() + pg + (t > .5 ? T(450, 112, "Checkout in one tap", 40) : "") + lines + hl + sentence + tag + decisions + approved + btn + max + dev2 + agent + proposal + good(250, 330, 8.9) + good(120, 330, 9.8) +
 			bubble(60, 200, 300, "max", "why? let guests pay without one", pop(t, 2.2) * (1 - seg(t, 5.6, 5.9)), 180, false) +
 			bubble(900, 110, 320, "the agent", "fixed. guests pay without an account", pop(t, 4.1) * (1 - seg(t, 5.8, 6.1)), 60, false)) +
-		tickets + cap(t, .5, 5.6, "Write the spec with your team.<small>It becomes a link. People comment on the words. The agent fixes the page.</small>") + cap(t, 5.8, 11, "The agent proposes. People sign off.<small>Every settled thread becomes a line under Decisions.</small>") + cap(t, 11.2, 16, "<em>Build it</em><small>the page becomes tickets, and the agents build them</small>");
+		tickets + cap(t, .5, 5.6, "Write the spec with your team.<small>It becomes a link. People comment. The agent fixes the page.</small>") + cap(t, 5.8, 11, "The agent proposes. People sign off.<small>Every settled thread becomes a line under Decisions.</small>") + cap(t, 11.2, 16, "<em>Build it</em><small>the page becomes tickets, and the agents build them</small>");
 }
 
 const QR = (() => {
@@ -344,8 +344,23 @@ function s6(t) {
 	const py = lerp(760, 96, out(seg(t, 6, 7)));
 	const allowed = t > 9;
 	const tap = seg(t, 8.5, 9);
+	const R = ease(seg(t, 10.9, 11.5));
+	const typedOnMac = "git status".slice(0, Math.round(10 * seg(t, 11.7, 12.7)));
+	const KEYS = "qwertyuiopasdfghjkl;zxcvbnm,./";
+	const pressed = typedOnMac.length > 0 && typedOnMac.length < 10 ? typedOnMac[typedOnMac.length - 1] : "";
+	const macScreen = R > 0 ? `<div style="position:absolute;inset:0;background:#0b0b0d;opacity:${R.toFixed(3)};padding:54px 14px 0 14px">
+		<div style="font:700 22px/1 -apple-system,sans-serif">Mac</div>
+		<div style="margin-top:14px;height:150px;border-radius:10px;background:linear-gradient(160deg,#27306b,#0d1030);border:1px solid #3a3f6e;position:relative;overflow:hidden">
+			<div style="position:absolute;left:0;right:0;top:0;height:9px;background:rgba(255,255,255,.14)"></div>
+			<div style="position:absolute;left:14px;top:22px;width:150px;height:96px;border-radius:6px;background:#0b0e24;border:1px solid #454a7a;padding:9px 8px;font:600 9.5px/1.5 'SF Mono',ui-monospace,Menlo,monospace;color:#F7F2EA"><span style="color:#3fb950">$</span> ${typedOnMac}<span style="display:inline-block;width:5px;height:10px;background:#FFA133;vertical-align:-1px;margin-left:1px"></span></div>
+			<div style="position:absolute;right:12px;top:34px;width:38px;height:52px;border-radius:5px;background:rgba(247,242,234,.16)"></div>
+			<div style="position:absolute;left:50%;bottom:7px;transform:translateX(-50%);width:96px;height:13px;border-radius:5px;background:rgba(255,255,255,.2)"></div>
+		</div>
+		<div style="margin-top:10px;display:flex;align-items:center;gap:7px;font:500 12px/1 -apple-system,sans-serif;color:#30D158"><span style="width:8px;height:8px;border-radius:50%;background:#30D158"></span>live · encrypted</div>
+		<div style="margin-top:12px;display:grid;grid-template-columns:repeat(10,1fr);gap:3px">${Array.from(KEYS, (k) => `<i style="display:block;height:19px;border-radius:4px;background:${k === pressed ? "#FFA133" : "#2c2c2e"}"></i>`).join("")}</div>
+	</div>` : "";
 	const phone = t > 6 ? `<div style="position:absolute;left:560px;top:${py}px;width:250px;height:440px;border-radius:38px;background:#0b0b0d;border:4px solid #000072;box-shadow:8px 10px 0 rgba(0,0,114,.18);overflow:hidden;color:#fff">
-		<div style="position:absolute;left:50%;top:10px;transform:translateX(-50%);width:78px;height:22px;border-radius:12px;background:#000"></div>
+		<div style="position:absolute;left:50%;top:10px;transform:translateX(-50%);width:78px;height:22px;border-radius:12px;background:#000;z-index:2"></div>
 		<div style="padding:54px 16px 0 16px"><div style="font:700 22px/1 -apple-system,sans-serif">Inbox</div>
 		<div style="margin-top:16px;background:#1c1c1f;border-radius:16px;padding:14px">
 			<div style="display:flex;align-items:center;gap:8px;font:600 15px/1 -apple-system,sans-serif"><span style="width:9px;height:9px;border-radius:50%;background:${allowed ? "#30D158" : "#FF9F0A"}"></span>acme-api<span style="margin-left:auto;font-weight:500;font-size:12px;color:${allowed ? "#30D158" : "#FF9F0A"}">${allowed ? "allowed" : "needs you"}</span></div>
@@ -354,13 +369,13 @@ function s6(t) {
 		</div>
 		<div style="margin-top:10px;background:#1c1c1f;border-radius:16px;padding:14px;font:600 15px/1 -apple-system,sans-serif;display:flex;align-items:center;gap:8px"><span style="width:9px;height:9px;border-radius:50%;background:#0A84FF"></span>web<span style="margin-left:auto;font-weight:500;font-size:12px;color:#8e8e93">working</span></div>
 		<div style="margin-top:10px;background:#1c1c1f;border-radius:16px;padding:14px;font:600 15px/1 -apple-system,sans-serif;display:flex;align-items:center;gap:8px"><span style="width:9px;height:9px;border-radius:50%;background:#30D158"></span>mobile<span style="margin-left:auto;font-weight:500;font-size:12px;color:#8e8e93">ready to merge</span></div>
-		</div><div style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:100px;height:4px;border-radius:3px;background:rgba(255,255,255,.8)"></div></div>` : "";
+		</div>${macScreen}<div style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:100px;height:4px;border-radius:3px;background:rgba(255,255,255,.8)"></div></div>` : "";
 	const arcP = seg(t, 9.2, 10.4);
 	const arcPath = "M560 300 C480 200 420 230 370 300";
 	const lockX = lerp(560, 370, arcP), lockY = 300 - sin(arcP * PI) * 70;
 	const arc = P(arcPath, arcP, `stroke="${ORANGE}" stroke-width="5" stroke-dasharray=".06 .05"`) + (arcP > 0 && arcP < 1 ? G(`<rect x="-11" y="-6" width="22" height="18" rx="4" fill="${ORANGE}"/><path d="M-6 -6 v-6 q6 -8 12 0 v6"/>`, at(lockX, lockY)) : "");
 	return svg(ground() + outdoors + home) + laptop + svg((t < 5 ? devA + corgi({ x: 900, y: 560, t, flip: true }) + scan : devB + corgi({ x: 930, y: 560, t, walk: 1, s: .9 })) + paired) + phone + svg(arc) +
-		cap(t, .4, 4.9, "<em>corgi agent up</em><small>scan the QR once, and the phone is paired</small>") + cap(t, 5.4, 13.33, "So you can step away from the desk.<small>Answer your agents from anywhere, end-to-end encrypted.</small>");
+		cap(t, .4, 4.9, "<em>corgi agent up</em><small>scan the QR once, and the phone is paired</small>") + cap(t, 5.4, 10.7, "So you can step away from the desk.<small>Answer your agents from anywhere, end-to-end encrypted.</small>") + cap(t, 10.9, 13.33, "Or take the whole Mac with you.<small>Its screen and keyboard on the phone, over your own link.</small>");
 }
 
 function s7(t) {
