@@ -453,21 +453,23 @@ func TestAccountWordIsQuietWithOneAccount(t *testing.T) {
 	}
 }
 
+func startProcessWideSignalGoroutine() {
+	stopSignals := notifyNudge(make(chan struct{}, 1))
+	stopSignals()
+}
+
 func TestIdleDaemonBacksOffUntilASessionArrives(t *testing.T) {
 	d := trackingDaemon(t)
 	d.IdleTick = time.Hour
 	var probes atomic.Int64
 	d.Alive = func(int) bool { probes.Add(1); return true }
+	startProcessWideSignalGoroutine()
 	goroutines := runtime.NumGoroutine()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); _ = d.Run(ctx, nil) }()
-
 	_, _ = command.Write(d.Dir, command.Command{Action: command.ActionResize, Size: 8})
-	d.Nudge()
+	go func() { defer close(done); _ = d.Run(ctx, nil) }()
 	waitFor(t, func() bool { return readBoard(t, d).Size == 8 })
-	waitFor(t, func() bool { return len(d.nudge) == 0 })
-	time.Sleep(50 * time.Millisecond)
 
 	_, _ = command.Write(d.Dir, command.Command{Action: command.ActionResize, Size: 5})
 	time.Sleep(100 * time.Millisecond)

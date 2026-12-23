@@ -51,10 +51,24 @@ func newTermRig(t *testing.T, role string) *termRig {
 	}
 	mux := http.NewServeMux()
 	mountLaunchRoutes(mux, "", pairing.StorePath(dir))
-	srv := httptest.NewServer(launchCompression(mux))
-	t.Cleanup(srv.Close)
+	srv := serveUntilHandlersReturn(t, launchCompression(mux))
 	return &termRig{dir: dir, srv: srv, key: shared, hash: pairing.HashToken(tok),
 		peer: peers.Peer{Name: "build-server", URL: srv.URL, Token: tok, Key: base64.StdEncoding.EncodeToString(shared)}}
+}
+
+func serveUntilHandlersReturn(t *testing.T, handler http.Handler) *httptest.Server {
+	t.Helper()
+	var running sync.WaitGroup
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		running.Add(1)
+		defer running.Done()
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		srv.Close()
+		running.Wait()
+	})
+	return srv
 }
 
 type syncBuf struct {
